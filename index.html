@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tính lãi cho vay</title>
+<style>
+  :root { --bg:#f5f6fa; --card:#fff; --text:#1c2230; --muted:#667085; --line:#e1e4ec; --accent:#2457d6; --warn:#c2410c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1b2029; --text:#e8ebf2; --muted:#9aa3b5; --line:#2c3341; --accent:#6c9bff; --warn:#fb923c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:560px; margin:0 auto; }
+  h1 { font-size:1.4rem; margin:8px 0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:4px; }
+  input, select { width:100%; padding:10px; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .full { grid-column:1/-1; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  td:last-child { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td small { display:block; color:var(--muted); }
+  tr.over td:first-child, tr.over td:last-child { color:var(--warn); }
+  tr.total td { border-bottom:0; font-weight:700; font-size:1.1rem; padding-top:12px; }
+  .err { color:var(--warn); font-size:.9rem; }
+  .note { color:var(--muted); font-size:.8rem; margin:0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tính lãi cho vay</h1>
+
+  <form class="card grid" id="form" onsubmit="return false">
+    <div class="full">
+      <label for="principal">Số tiền vay (VNĐ)</label>
+      <input id="principal" inputmode="numeric" value="100.000.000">
+    </div>
+    <div>
+      <label for="rate">Lãi suất thường (%/năm)</label>
+      <input id="rate" type="number" step="0.01" min="0" value="12">
+    </div>
+    <div>
+      <label for="mult">Lãi quá hạn (% lãi thường)</label>
+      <input id="mult" type="number" step="1" min="0" value="150">
+    </div>
+    <div>
+      <label for="start">Ngày vay</label>
+      <input id="start" type="date">
+    </div>
+    <div>
+      <label for="due">Ngày đến hạn</label>
+      <input id="due" type="date">
+    </div>
+    <div>
+      <label for="end">Ngày tất toán / tính đến</label>
+      <input id="end" type="date">
+    </div>
+    <div>
+      <label for="basis">Cơ sở tính ngày</label>
+      <select id="basis">
+        <option value="365">365 ngày/năm</option>
+        <option value="360">360 ngày/năm</option>
+      </select>
+    </div>
+  </form>
+
+  <div class="card">
+    <div id="err" class="err"></div>
+    <table id="result"></table>
+  </div>
+  <p class="note">Lãi đơn: tiền gốc × lãi suất × số ngày ÷ số ngày/năm. Trong hạn tính theo lãi suất thường; phần nợ gốc quá hạn tính theo lãi suất thường × 150% (có thể chỉnh) cho số ngày quá hạn. Ngày vay tính, ngày tất toán không tính.</p>
+</main>
+
+<script>
+const DAY = 86400000;
+const fmt = n => Math.round(n).toLocaleString('vi-VN') + ' ₫';
+
+// Trả về { normalDays, overdueDays, normalInterest, overdueInterest, total }
+function calcInterest({ principal, ratePct, overduePct, start, due, end, basis }) {
+  const days = (a, b) => Math.round((b - a) / DAY);
+  const normalDays = Math.max(0, days(start, Math.min(due, end)));
+  const overdueDays = Math.max(0, days(due, end));
+  const r = ratePct / 100;
+  const normalInterest = principal * r * normalDays / basis;
+  const overdueInterest = principal * r * (overduePct / 100) * overdueDays / basis;
+  return { normalDays, overdueDays, normalInterest, overdueInterest,
+           total: normalInterest + overdueInterest };
+}
+
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  const iso = d => d.toISOString().slice(0, 10);
+  const parseDate = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+
+  const today = new Date(), t = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+  $('start').value = iso(new Date(t - 90 * DAY));
+  $('due').value = iso(new Date(t - 30 * DAY));
+  $('end').value = iso(new Date(t));
+
+  $('principal').addEventListener('input', e => {
+    const digits = e.target.value.replace(/\D/g, '');
+    e.target.value = digits ? Number(digits).toLocaleString('vi-VN') : '';
+  });
+
+  function render() {
+    const principal = Number($('principal').value.replace(/\D/g, ''));
+    const ratePct = parseFloat($('rate').value);
+    const overduePct = parseFloat($('mult').value);
+    const err = $('err'), out = $('result');
+    err.textContent = ''; out.innerHTML = '';
+    if (!$('start').value || !$('due').value || !$('end').value) { err.textContent = 'Vui lòng nhập đủ ngày.'; return; }
+    const start = parseDate($('start').value), due = parseDate($('due').value), end = parseDate($('end').value);
+    if (!(principal > 0) || isNaN(ratePct) || isNaN(overduePct)) { err.textContent = 'Vui lòng nhập số tiền và lãi suất hợp lệ.'; return; }
+    if (due < start) { err.textContent = 'Ngày đến hạn phải sau ngày vay.'; return; }
+    if (end < start) { err.textContent = 'Ngày tất toán phải sau ngày vay.'; return; }
+
+    const r = calcInterest({ principal, ratePct, overduePct, start, due, end, basis: Number($('basis').value) });
+    const overRate = (ratePct * overduePct / 100).toLocaleString('vi-VN', { maximumFractionDigits: 4 });
+    out.innerHTML = `
+      <tr><td>Tiền gốc</td><td>${fmt(principal)}</td></tr>
+      <tr><td>Lãi trong hạn<small>${r.normalDays} ngày × ${ratePct}%/năm</small></td><td>${fmt(r.normalInterest)}</td></tr>
+      <tr class="over"><td>Lãi quá hạn<small>${r.overdueDays} ngày × ${overRate}%/năm</small></td><td>${fmt(r.overdueInterest)}</td></tr>
+      <tr><td>Tổng lãi</td><td>${fmt(r.total)}</td></tr>
+      <tr class="total"><td>Tổng phải trả</td><td>${fmt(principal + r.total)}</td></tr>`;
+  }
+  $('form').addEventListener('input', render);
+  render();
+} else {
+  module.exports = { calcInterest };
+}
+</script>
+</body>
+</html>
