@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tính lãi cho vay</title>
+<style>
+  :root { --bg:#f5f6fa; --card:#fff; --text:#1c2230; --muted:#667085; --line:#e1e4ec; --accent:#2457d6; --warn:#c2410c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12151c; --card:#1b2029; --text:#e8ebf2; --muted:#9aa3b5; --line:#2c3341; --accent:#6c9bff; --warn:#fb923c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:640px; margin:0 auto; }
+  h1 { font-size:1.4rem; margin:8px 0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-size:.85rem; color:var(--muted); margin-bottom:4px; }
+  input, select { width:100%; padding:10px; font:inherit; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .full { grid-column:1/-1; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:8px 0; border-bottom:1px solid var(--line); vertical-align:top; }
+  td:last-child { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  td small { display:block; color:var(--muted); }
+  tr.over td:first-child, tr.over td:last-child { color:var(--warn); }
+  tr.total td { border-bottom:0; font-weight:700; font-size:1.1rem; padding-top:12px; }
+  .err { color:var(--warn); font-size:.9rem; }
+  .note { color:var(--muted); font-size:.8rem; margin:0; }
+  .sched { overflow-x:auto; margin-top:12px; }
+  .sched table { min-width:520px; font-size:.9rem; }
+  .sched th { text-align:left; font-weight:500; color:var(--muted); font-size:.8rem; padding:4px 4px 4px 0; }
+  .sched td { padding:6px 4px 6px 0; }
+  .sched td:last-child { text-align:right; }
+  .sched input { padding:6px; font-size:.85rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tính lãi cho vay</h1>
+
+  <form class="card grid" id="form" onsubmit="return false">
+    <div class="full">
+      <label for="principal">Tổng số tiền vay (VNĐ)</label>
+      <input id="principal" inputmode="numeric" value="100.000.000">
+    </div>
+    <div>
+      <label for="rate">Lãi suất thường (%/năm)</label>
+      <input id="rate" type="number" step="0.01" min="0" value="12">
+    </div>
+    <div>
+      <label for="mult">Lãi nợ quá hạn (% lãi thường)</label>
+      <input id="mult" type="number" step="1" min="0" value="150">
+    </div>
+    <div>
+      <label for="start">Ngày vay</label>
+      <input id="start" type="date">
+    </div>
+    <div>
+      <label for="basis">Cơ sở tính ngày</label>
+      <select id="basis">
+        <option value="365">365 ngày/năm</option>
+        <option value="360">360 ngày/năm</option>
+      </select>
+    </div>
+    <div>
+      <label for="count">Số kỳ trả gốc</label>
+      <input id="count" type="number" min="1" max="360" value="10">
+    </div>
+    <div>
+      <label for="step">Mỗi kỳ cách nhau (tháng)</label>
+      <input id="step" type="number" min="1" max="12" value="1">
+    </div>
+    <div>
+      <label for="first">Hạn trả kỳ đầu</label>
+      <input id="first" type="date">
+    </div>
+    <div>
+      <label for="end">Tính lãi đến ngày</label>
+      <input id="end" type="date">
+    </div>
+  </form>
+
+  <div class="card">
+    <strong>Lịch trả gốc</strong>
+    <p class="note">Gốc chia đều các kỳ. Có thể sửa hạn từng kỳ; nhập “Ngày trả” khi kỳ đó đã được trả (để trống = chưa trả).</p>
+    <div class="sched"><table id="sched"></table></div>
+  </div>
+
+  <div class="card">
+    <div id="err" class="err"></div>
+    <table id="result"></table>
+  </div>
+  <p class="note">Lãi đơn tính theo từng kỳ gốc: từ ngày vay đến hạn kỳ đó tính lãi thường; từ sau hạn đến khi trả (hoặc đến ngày tính) chỉ phần gốc của kỳ đó tính lãi quá hạn = lãi thường × 150% (chỉnh được). Các kỳ chưa đến hạn vẫn tính lãi thường. Ngày bắt đầu tính, ngày kết thúc không tính.</p>
+</main>
+
+<script>
+const DAY = 86400000;
+const fmt = n => Math.round(n).toLocaleString('vi-VN') + ' ₫';
+const dayDiff = (a, b) => Math.round((b - a) / DAY);
+
+// Lãi của một kỳ gốc: lãi thường đến hạn, lãi quá hạn sau hạn đến khi trả/ngày tính.
+// paid = null nếu chưa trả.
+function installmentInterest({ amount, ratePct, overduePct, start, due, paid, end, basis }) {
+  const stop = Math.min(end, paid == null ? end : paid);
+  const normalDays = Math.max(0, dayDiff(start, Math.min(due, stop)));
+  const overdueDays = Math.max(0, dayDiff(due, stop));
+  const r = ratePct / 100;
+  const normal = amount * r * normalDays / basis;
+  const overdue = amount * r * (overduePct / 100) * overdueDays / basis;
+  const unpaid = paid == null || paid > end;
+  return { normalDays, overdueDays, normal, overdue, total: normal + overdue,
+           unpaid, isOverdue: unpaid && due < end };
+}
+
+// Chia đều gốc, kỳ cuối nhận phần dư.
+function splitPrincipal(total, count) {
+  const each = Math.floor(total / count);
+  return Array.from({ length: count }, (_, i) => i === count - 1 ? total - each * (count - 1) : each);
+}
+
+function addMonths(ms, n) {
+  const d = new Date(ms), y = d.getUTCFullYear(), m = d.getUTCMonth() + n, day = d.getUTCDate();
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return Date.UTC(y, m, Math.min(day, last));
+}
+
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  const iso = ms => new Date(ms).toISOString().slice(0, 10);
+  const parseDate = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  const readPrincipal = () => Number($('principal').value.replace(/\D/g, ''));
+
+  const now = new Date(), t = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  $('start').value = iso(addMonths(t, -4));
+  $('first').value = iso(addMonths(t, -3));
+  $('end').value = iso(t);
+
+  let rows = []; // { amount, due, paid }
+
+  function buildSchedule() {
+    const total = readPrincipal(), count = Math.max(1, parseInt($('count').value) || 1);
+    if (!$('first').value) return;
+    const first = parseDate($('first').value), step = Math.max(1, parseInt($('step').value) || 1);
+    const amounts = splitPrincipal(total, count);
+    rows = amounts.map((amount, i) => ({ amount, due: addMonths(first, i * step), paid: null }));
+    drawSchedule();
+  }
+
+  function drawSchedule() {
+    $('sched').innerHTML = '<tr><th>Kỳ</th><th>Hạn trả</th><th>Gốc</th><th>Ngày trả</th><th>Lãi kỳ này</th></tr>' +
+      rows.map((r, i) => `<tr>
+        <td>${i + 1}</td>
+        <td><input type="date" data-i="${i}" data-k="due" value="${iso(r.due)}"></td>
+        <td>${fmt(r.amount)}</td>
+        <td><input type="date" data-i="${i}" data-k="paid" value="${r.paid == null ? '' : iso(r.paid)}"></td>
+        <td id="int${i}"></td></tr>`).join('');
+    render();
+  }
+
+  $('sched').addEventListener('input', e => {
+    const { i, k } = e.target.dataset;
+    if (i === undefined) return;
+    rows[i][k] = e.target.value ? parseDate(e.target.value) : (k === 'paid' ? null : rows[i][k]);
+    render();
+  });
+
+  $('principal').addEventListener('input', e => {
+    const digits = e.target.value.replace(/\D/g, '');
+    e.target.value = digits ? Number(digits).toLocaleString('vi-VN') : '';
+  });
+  for (const id of ['principal', 'count', 'step', 'first']) $(id).addEventListener('input', buildSchedule);
+  for (const id of ['rate', 'mult', 'start', 'end', 'basis']) $(id).addEventListener('input', render);
+
+  function render() {
+    const ratePct = parseFloat($('rate').value), overduePct = parseFloat($('mult').value);
+    const err = $('err'), out = $('result');
+    err.textContent = ''; out.innerHTML = '';
+    if (!$('start').value || !$('end').value) { err.textContent = 'Vui lòng nhập đủ ngày.'; return; }
+    const start = parseDate($('start').value), end = parseDate($('end').value);
+    if (!(readPrincipal() > 0) || isNaN(ratePct) || isNaN(overduePct)) { err.textContent = 'Vui lòng nhập số tiền và lãi suất hợp lệ.'; return; }
+    if (end < start) { err.textContent = 'Ngày tính lãi phải sau ngày vay.'; return; }
+    if (rows.some(r => r.due < start)) { err.textContent = 'Có kỳ có hạn trả trước ngày vay.'; return; }
+
+    const basis = Number($('basis').value);
+    let normal = 0, overdue = 0, overdueDays = 0, debt = 0, overduePrincipal = 0, paidPrincipal = 0;
+    rows.forEach((r, i) => {
+      const x = installmentInterest({ amount: r.amount, ratePct, overduePct, start, due: r.due, paid: r.paid, end, basis });
+      normal += x.normal; overdue += x.overdue; overdueDays = Math.max(overdueDays, x.overdueDays);
+      if (x.unpaid) debt += r.amount; else paidPrincipal += r.amount;
+      if (x.isOverdue) overduePrincipal += r.amount;
+      const cell = $('int' + i);
+      if (cell) cell.innerHTML = fmt(x.total) + (x.overdueDays ? `<small>${x.overdueDays} ngày quá hạn</small>` : '');
+    });
+    const overRate = (ratePct * overduePct / 100).toLocaleString('vi-VN', { maximumFractionDigits: 4 });
+    out.innerHTML = `
+      <tr><td>Gốc đã trả</td><td>${fmt(paidPrincipal)}</td></tr>
+      <tr><td>Gốc còn nợ<small>gồm cả kỳ chưa đến hạn</small></td><td>${fmt(debt)}</td></tr>
+      <tr class="over"><td>Trong đó nợ gốc quá hạn<small>lãi ${overRate}%/năm</small></td><td>${fmt(overduePrincipal)}</td></tr>
+      <tr><td>Lãi trong hạn<small>${ratePct}%/năm</small></td><td>${fmt(normal)}</td></tr>
+      <tr class="over"><td>Lãi quá hạn</td><td>${fmt(overdue)}</td></tr>
+      <tr class="total"><td>Tổng lãi</td><td>${fmt(normal + overdue)}</td></tr>`;
+  }
+  buildSchedule();
+} else {
+  module.exports = { installmentInterest, splitPrincipal, addMonths };
+}
+</script>
+</body>
+</html>
