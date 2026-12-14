@@ -103,6 +103,7 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 .hint{background:var(--bg);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:15px}
 .hint b{color:var(--court)}
 .now{background:var(--ball);color:var(--ballink);font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;vertical-align:middle;margin-left:6px}
+.bignew{display:block;width:100%;min-height:64px;margin:0 0 16px;border:0;border-radius:16px;background:var(--ball);color:var(--ballink);font-size:20px;font-weight:800;box-shadow:0 3px 0 #a9bf1f}
 .ended{background:var(--deep);color:#fff;border-radius:14px;padding:16px;margin:0 0 18px}
 .ended h2{margin:0 0 6px;color:var(--ball)}
 .ended p{margin:4px 0}
@@ -424,7 +425,7 @@ function renderRounds(){
   const ks=Object.keys(groups).map(Number).sort((a,b)=>b-a);
   const per=ks.length===1?'Mỗi người đánh <b>'+ks[0]+' trận</b>.':ks.map(k=>'<b>'+k+' trận</b>: '+groups[k].map(esc).join(', ')).join('<br>');
   const ci=R.findIndex(r=>r.matches.some((m,mi)=>!st.scores[r.id+'_'+mi]));
-  let h='';
+  let h=st.can?'<button class="bignew" id="bigNew">＋ Tạo buổi mới</button>':'';
   if(s.ended){
     const sp=split(s),top=standings(s).find(t=>t.g);
     h+='<div class="ended"><h2>Buổi đã kết thúc</h2><p>'+done+'/'+total+' trận có kết quả'+(top?' · Nhất: <b>'+esc(top.name)+'</b>':'')+'</p>'+
@@ -616,6 +617,7 @@ function route(){
   document.querySelectorAll('nav a').forEach(a=>{if(a.dataset.tab===t)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   $('#bar').style.display=t==='luot'?'':'none';
   if(t==='lich-su')loadHistory();
+  if(st.lastTab&&st.lastTab!==t)scrollTo({top:0});st.lastTab=t;
 }
 addEventListener('hashchange',route);
 
@@ -688,6 +690,15 @@ function tableText(){
 /* ---------- Sự kiện ---------- */
 $('#rounds').addEventListener('click',async e=>{
   const c=e.target.closest('button.court');if(c)scoreDialog(c.dataset.r,+c.dataset.m);
+  if(e.target.closest('#bigNew')){
+    const s=cur();
+    const has=s&&(s.rounds||[]).some(hasScore);
+    if(s&&!s.ended&&has){
+      if(!await ask('Buổi “'+s.name+'” chưa kết thúc. Kết thúc buổi này và tạo buổi mới?','Kết thúc và tạo mới'))return;
+      await write(()=>st.db.doc('sessions/'+s.id).update({ended:true,endedAt:Date.now()}));
+    }
+    newFrom(s);return;
+  }
   if(e.target.closest('#reopen')){const s=cur();if(s)await write(()=>st.db.doc('sessions/'+s.id).update({ended:false}))}
 });
 $('#nextRound').addEventListener('click',async()=>{
@@ -726,8 +737,8 @@ $('#endSess').addEventListener('click',async()=>{
 $('#newSess').addEventListener('click',()=>newFrom(cur()));
 function newFrom(s){
   if(s){const ids=new Set(st.roster.map(p=>p.id));st.pick=new Set(s.players.filter(p=>p.active&&ids.has(p.id)).map(p=>p.id));st.courts=s.courts}
-  st.newTotal=null;location.hash='#thiet-lap';renderSetup();
-  requestAnimationFrame(()=>{$('#createCard').scrollIntoView({block:'start'})});
+  st.newTotal=null;location.hash='#thiet-lap';route();renderSetup();
+  setTimeout(()=>{$('#createCard').scrollIntoView({block:'start'});$('#createCard').animate?.([{outline:'3px solid var(--ball)'},{outline:'3px solid transparent'}],{duration:1600})},80);
 }
 $('#copyRound').addEventListener('click',()=>{const t=scheduleText();if(t)copy(t)});
 $('#copyTable').addEventListener('click',()=>{const t=tableText();if(t)copy(t)});
