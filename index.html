@@ -25,7 +25,7 @@ h1{font-size:clamp(28px,7vw,40px);line-height:1.05;margin:0;font-weight:800;lett
 .chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:600;background:rgba(255,255,255,.12)}
 .chip.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ball)}
 nav{display:flex;gap:4px}
-nav a{flex:1;text-align:center;padding:12px 6px;color:#c9d8ec;text-decoration:none;font-weight:600;border-radius:10px 10px 0 0;min-height:44px}
+nav a{flex:1;text-align:center;padding:12px 2px;font-size:15px;white-space:nowrap;color:#c9d8ec;text-decoration:none;font-weight:600;border-radius:10px 10px 0 0;min-height:44px}
 nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
 main{padding:16px 16px 120px}
 h2{font-size:22px;line-height:1.15;margin:4px 0 12px}
@@ -115,6 +115,16 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 .pct{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:10px 0}
 .pct label{display:flex;flex-direction:column;font-size:13px;color:var(--mute)}
 .pct input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:6px 10px;font-size:16px;width:100%}
+.hstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 16px}
+.hstats div{background:var(--deep);color:#fff;border-radius:14px;padding:12px}
+.hstats b{display:block;font-size:clamp(20px,6vw,28px);line-height:1.1;white-space:nowrap}
+.hstats span{font-size:13px;color:#c9d8ec}
+.hist td:last-child{font-weight:800}
+.sess{display:flex;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.sess button.open{flex:1;text-align:left;background:none;border:0;padding:0;min-height:44px}
+.sess .t{font-weight:700;display:block}
+.sess .m{font-size:14px;color:var(--mute)}
+.sess .bill{font-weight:800;white-space:nowrap}
 .banner{background:color-mix(in srgb,var(--ball) 30%,var(--bg));border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:14px}
 @media(prefers-reduced-motion:no-preference){.court{transition:transform .15s}button.court:active{transform:scale(.985)}}
 </style>
@@ -126,6 +136,7 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
   <nav>
     <a href="#luot" data-tab="luot">Lượt đấu</a>
     <a href="#bxh" data-tab="bxh">Xếp hạng</a>
+    <a href="#lich-su" data-tab="lich-su">Lịch sử</a>
     <a href="#thiet-lap" data-tab="thiet-lap">Thiết lập</a>
   </nav>
 </div></header>
@@ -157,6 +168,15 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
       <label class="row note" style="margin-top:8px;cursor:pointer"><input type="checkbox" id="pctSave" checked style="width:20px;height:20px"> <span id="pctSaveLbl">Nhớ cho các buổi sau</span></label>
       <p class="err" id="pctErr"></p>
     </div>
+  </section>
+
+  <section id="v-lich-su" hidden>
+    <div class="rhead"><h2>Lịch sử</h2><select id="hMonth" aria-label="Lọc theo tháng" style="width:auto"></select></div>
+    <div id="hStats" class="hstats"></div>
+    <div class="rhead"><h3>Tổng từng người</h3><button class="btn" id="copyHist">Sao chép gửi Zalo</button></div>
+    <div id="hPeople"></div>
+    <h3>Các buổi</h3>
+    <div id="hSessions"></div>
   </section>
 
   <section id="v-thiet-lap" hidden>
@@ -239,6 +259,7 @@ function localDB(){
     collection:c=>coll(p+'/'+c)});
   const coll=(cp,q={})=>({path:cp,doc:id=>docRef(cp+'/'+(id||uid())),
     orderBy:(f,d='asc')=>coll(cp,{...q,f,d}),limit:n=>coll(cp,{...q,n}),
+    get(){return new Promise(res=>{const u=this.onSnapshot(q=>{queueMicrotask(()=>u());res(q)})})},
     onSnapshot(next){const n=cp.split('/').length+1;const run=()=>{
       let docs=Object.keys(data).filter(k=>k.startsWith(cp+'/')&&k.split('/').length===n).map(snap);
       if(q.f)docs.sort((a,b)=>{const x=a.data()[q.f],y=b.data()[q.f];return (x<y?-1:x>y?1:0)*(q.d==='desc'?-1:1)});
@@ -321,10 +342,10 @@ function hintText(n,m,courts,fixed){
 function playCount(s){const c={};(s.rounds||[]).forEach(r=>r.matches.forEach(m=>[...m.a,...m.b].forEach(x=>c[x]=(c[x]||0)+1)));return c}
 
 /* ---------- Tính bảng xếp hạng ---------- */
-function standings(s){
+function standings(s,S=st.scores){
   const T={};s.players.forEach(p=>T[p.id]={id:p.id,name:p.name,g:0,w:0,l:0,pf:0,pa:0});
   const up=(x,f,a,w)=>{const t=T[x];if(!t)return;t.g++;t.pf+=f;t.pa+=a;w?t.w++:t.l++};
-  (s.rounds||[]).forEach(r=>r.matches.forEach((m,mi)=>{const sc=st.scores[r.id+'_'+mi];if(!sc)return;
+  (s.rounds||[]).forEach(r=>r.matches.forEach((m,mi)=>{const sc=S[r.id+'_'+mi];if(!sc)return;
     const aw=sc.a>sc.b;m.a.forEach(x=>up(x,sc.a,sc.b,aw));m.b.forEach(x=>up(x,sc.b,sc.a,!aw))}));
   return Object.values(T).sort((x,y)=>(y.w-x.w)||((y.pf-y.pa)-(x.pf-x.pa))||(y.pf-x.pf)||x.name.localeCompare(y.name,'vi'));
 }
@@ -411,9 +432,10 @@ function renderHead(){
   if(st.local){m.textContent='Trên máy này';m.className='chip'}
   else if(st.db){m.textContent=st.can?'Trực tiếp · Điều hành':'Trực tiếp · Chỉ xem';m.className='chip live'}
 }
-function renderAll(){renderHead();renderRounds();renderTable();renderMoney();renderSetup()}
+function renderAll(){renderHead();renderRounds();renderTable();renderMoney();renderSetup();renderHistory()}
 
 /* ---------- Chia tiền ---------- */
+const short=n=>n>=1e6?(Math.round(n/1e5)/10).toLocaleString('vi-VN')+'tr':n>=1e3?Math.round(n/1e3).toLocaleString('vi-VN')+'k':Math.round(n)+'đ';
 const fmt=n=>Math.round(n).toLocaleString('vi-VN')+'đ';
 function parseAmt(t){
   t=String(t||'').toLowerCase().replace(/\s/g,'');if(!t)return NaN;
@@ -428,10 +450,10 @@ function defPct(n){
   if(n>=4)return [...Array(n-4).fill(0),10,20,30,40];
   return {1:[100],2:[40,60],3:[20,30,50]}[n]||[];
 }
-function payers(s){const pc=playCount(s);return standings(s).filter(t=>pc[t.id])}
+function payers(s,S){const pc=playCount(s);return standings(s,S).filter(t=>pc[t.id])}
 function pctOf(s,n){return s.pct&&s.pct.n===n&&s.pct.v.length===n?s.pct.v:defPct(n)}
-function split(s){
-  const P=payers(s),n=P.length,pct=pctOf(s,n),total=(s.costs||[]).reduce((a,c)=>a+c.amt,0);
+function split(s,S){
+  const P=payers(s,S),n=P.length,pct=pctOf(s,n),total=(s.costs||[]).reduce((a,c)=>a+c.amt,0);
   const sum=pct.reduce((a,b)=>a+b,0);
   let rows=P.map((t,i)=>({...t,rank:i+1,p:pct[i]||0,pay:Math.round(total*(pct[i]||0)/100/1000)*1000}));
   if(sum===100&&rows.length){const diff=total-rows.reduce((a,r)=>a+r.pay,0);let j=rows.length-1;while(j>0&&!rows[j].p)j--;rows[j].pay+=diff}
@@ -459,12 +481,69 @@ function renderMoney(){
   if(document.activeElement!==$('#pctIn')){$('#pctIn').value=n?pct.join('-'):'';$('#pctErr').textContent=''}
 }
 
+/* ---------- Lịch sử ---------- */
+const H={scores:{},busy:false,month:'all',tried:new Set()};
+const monthOf=t=>{const d=new Date(t||0);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+const monthName=k=>{const [y,m]=k.split('-');return 'Tháng '+(+m)+'/'+y};
+async function loadHistory(all=true){
+  if(H.busy||!st.db||!st.loaded)return;H.busy=true;if(all)H.tried.clear();
+  if(!Object.keys(H.scores).length)$('#hPeople').innerHTML='<p class="note">Đang tải lịch sử…</p>';
+  try{
+    for(const s of st.sessions){
+      if(s.id===st.sel){H.scores[s.id]=st.scores;continue}
+      if(H.tried.has(s.id))continue;H.tried.add(s.id);
+      try{const q=await st.db.collection('sessions/'+s.id+'/scores').get();const o={};
+        q.docs.forEach(d=>{const v=d.data();if(v&&Number.isFinite(v.a)&&Number.isFinite(v.b))o[d.id]={a:v.a,b:v.b}});H.scores[s.id]=o}catch{}
+    }
+  }finally{H.busy=false}
+  renderHistory();
+}
+function renderHistory(){
+  if($('#v-lich-su').hidden)return;
+  if(st.sel)H.scores[st.sel]=st.scores;
+  const months=[...new Set(st.sessions.map(s=>monthOf(s.createdAt)))];
+  if(H.month!=='all'&&!months.includes(H.month))H.month='all';
+  $('#hMonth').innerHTML='<option value="all">Tất cả</option>'+months.map(k=>'<option value="'+k+'"'+(k===H.month?' selected':'')+'>'+monthName(k)+'</option>').join('');
+  const list=st.sessions.filter(s=>H.month==='all'||monthOf(s.createdAt)===H.month);
+  const P={},roster={};st.roster.forEach(p=>roster[p.id]=p.name);
+  let bill=0,matches=0,pend=0;
+  const info=list.map(s=>{
+    const S=H.scores[s.id];
+    if(!S){pend++;return {s,ready:false}}
+    const pc=playCount(s),{rows,total,sum}=split(s,S);
+    bill+=total;
+    let done=0;(s.rounds||[]).forEach(r=>r.matches.forEach((m,mi)=>{if(S[r.id+'_'+mi])done++}));matches+=done;
+    const st_=standings(s,S);
+    st_.forEach(t=>{if(!pc[t.id])return;const o=P[t.id]=P[t.id]||{name:roster[t.id]||t.name,ss:0,g:0,w:0,pay:0};o.ss++;o.g+=t.g;o.w+=t.w});
+    if(sum===100)rows.forEach(r=>{if(P[r.id])P[r.id].pay+=r.pay});
+    return {s,ready:true,total,done,all:countM(s.rounds),top:st_.find(t=>pc[t.id]&&t.g),ok:sum===100};
+  });
+  $('#hStats').innerHTML='<div><b>'+list.length+'</b><span>buổi</span></div><div><b>'+matches+'</b><span>trận có kết quả</span></div><div><b>'+short(bill)+'</b><span>tổng chi</span></div>';
+  if(pend&&!H.busy&&list.some(x=>!H.tried.has(x.id)&&x.id!==st.sel))setTimeout(()=>loadHistory(false));
+  const people=Object.entries(P).map(([id,o])=>({id,...o})).sort((a,b)=>(b.pay-a.pay)||(b.ss-a.ss)||a.name.localeCompare(b.name,'vi'));
+  $('#hPeople').innerHTML=(pend?'<p class="note">Đang tải thêm '+pend+' buổi…</p>':'')+(people.length?
+    '<table class="hist"><thead><tr><th>#</th><th>Người chơi</th><th>Buổi</th><th>Trận</th><th>Thắng</th><th>Tổng tiền</th></tr></thead><tbody>'+
+    people.map((o,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(o.name)+'</b></td><td>'+o.ss+'</td><td>'+o.g+'</td><td>'+o.w+'</td><td>'+fmt(o.pay)+'</td></tr>').join('')+'</tbody></table>'
+    :'<p class="note">Chưa có dữ liệu.</p>');
+  H.people=people;
+  $('#hSessions').innerHTML=info.length?info.map(x=>{const s=x.s;
+    const meta=s.players.length+' người · '+(x.ready?x.done+'/'+x.all+' trận':'…')+(x.top?' · Nhất: '+esc(x.top.name):'')+(x.ready&&x.total&&!x.ok?' · tỉ lệ chưa đủ 100%':'');
+    return '<div class="sess"><button class="open" data-open="'+esc(s.id)+'"><span class="t">'+esc(s.name)+'</span><span class="m">'+meta+'</span></button><span class="bill">'+(x.ready?fmt(x.total):'')+'</span>'+
+      (st.can?'<button class="btn ghost danger" data-dels="'+esc(s.id)+'" aria-label="Xoá buổi '+esc(s.name)+'">Xoá</button>':'')+'</div>'}).join('')
+    :'<p class="note">Chưa có buổi nào.</p>';
+}
+function histText(){
+  const lbl=H.month==='all'?'Tất cả các buổi':monthName(H.month);
+  return 'Tổng kết pickleball – '+lbl+'\n'+(H.people||[]).map((o,i)=>(i+1)+'. '+o.name+': '+o.ss+' buổi, '+o.g+' trận, '+o.w+' thắng, '+fmt(o.pay)).join('\n');
+}
+
 /* ---------- Tab ---------- */
 function route(){
-  const t=['luot','bxh','thiet-lap'].includes(location.hash.slice(1))?location.hash.slice(1):'luot';
-  ['luot','bxh','thiet-lap'].forEach(x=>$('#v-'+x).hidden=x!==t);
+  const t=['luot','bxh','lich-su','thiet-lap'].includes(location.hash.slice(1))?location.hash.slice(1):'luot';
+  ['luot','bxh','lich-su','thiet-lap'].forEach(x=>$('#v-'+x).hidden=x!==t);
   document.querySelectorAll('nav a').forEach(a=>{if(a.dataset.tab===t)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   $('#bar').style.display=t==='luot'?'':'none';
+  if(t==='lich-su')loadHistory();
 }
 addEventListener('hashchange',route);
 
@@ -595,6 +674,7 @@ $('#createSess').addEventListener('click',async()=>{
   const s={id:uid(),name:$('#newName').value.trim().slice(0,60)||'Buổi '+today(),createdAt:Date.now(),courts:st.courts,target:11,
     players:ps.map(p=>({id:p.id,name:p.name,active:true})),rounds:[]};
   const total=st.newTotal??ps.length;
+  s.pct={n:ps.length,v:defPct(ps.length)};
   s.rounds=plan(s,[],total);s.total=countM(s.rounds);
   $('#createSess').disabled=true;
   const ok=await write(()=>st.db.doc('sessions/'+s.id).set(s));
@@ -644,6 +724,18 @@ async function applyPct(){
   toast('Đã áp dụng tỉ lệ '+v.join('-')+'.');
 }
 $('#pctApply').addEventListener('click',applyPct);
+$('#hMonth').addEventListener('change',e=>{H.month=e.target.value;renderHistory()});
+$('#copyHist').addEventListener('click',()=>copy(histText()));
+$('#hSessions').addEventListener('click',async e=>{
+  const o=e.target.closest('[data-open]');if(o){selectSession(o.dataset.open);location.hash='#bxh';scrollTo({top:0});return}
+  const d=e.target.closest('[data-dels]');if(!d)return;
+  const s=st.sessions.find(x=>x.id===d.dataset.dels);if(!s)return;
+  if(!await ask('Xoá hẳn buổi “'+s.name+'” cùng toàn bộ tỉ số và chi phí? Không khôi phục được.','Xoá buổi'))return;
+  let keys=Object.keys(H.scores[s.id]||{});
+  try{keys=(await st.db.collection('sessions/'+s.id+'/scores').get()).docs.map(d=>d.id)}catch{}
+  for(const k of keys)await write(()=>st.db.collection('sessions/'+s.id+'/scores').doc(k).delete());
+  if(await write(()=>st.db.doc('sessions/'+s.id).delete()))delete H.scores[s.id];
+});
 $('#pctIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();applyPct()}});
 
 /* ---------- Kết nối dữ liệu ---------- */
@@ -668,7 +760,7 @@ function start(db,local){
     const v=d.exists?d.data():null;
     st.roster=(v&&Array.isArray(v.players)?v.players:[]).filter(p=>p&&p.id&&p.name).map(p=>({id:String(p.id),name:String(p.name)}));
     renderSetup()},()=>{});
-  db.collection('sessions').orderBy('createdAt','desc').limit(40).onSnapshot(q=>{
+  db.collection('sessions').orderBy('createdAt','desc').limit(300).onSnapshot(q=>{
     st.sessions=q.docs.map(d=>{const v=d.data()||{};return {id:d.id,name:String(v.name||'Buổi chơi'),createdAt:v.createdAt||0,courts:+v.courts||1,target:+v.target||11,
       players:Array.isArray(v.players)?v.players.map(p=>({id:String(p.id),name:String(p.name),active:!!p.active})):[],
       costs:Array.isArray(v.costs)?v.costs.filter(c=>c&&Number.isFinite(+c.amt)).map(c=>({id:String(c.id),name:String(c.name||'Chi phí'),amt:Math.max(0,Math.round(+c.amt))})):[],
