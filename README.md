@@ -13,7 +13,8 @@
 - Nút "Kết thúc" để chốt buổi, rồi "Tạo buổi mới" với sẵn danh sách người và số sân của buổi trước; có thể mở lại buổi đã kết thúc
 - Chia tiền: người đồng hạng chia đều tổng % các hạng đó; tick "đã trả" từng người, lịch sử hiện ai còn nợ
 - Thống kê vui: đóng tiền nhiều nhất, thua nhiều nhất, thắng nhiều nhất, tỉ lệ thắng cao nhất, cặp đôi ăn ý nhất
-- Tạo ảnh bảng kết quả từng buổi và ảnh tổng kết tháng để lưu và gửi Zalo
+- Tạo ảnh kết quả từng buổi (xếp hạng, số tiền từng người và tỉ số từng trận) và ảnh tổng kết tháng để gửi Zalo
+- Khi nhập tỉ số, đội thắng được tô sáng ngay
 - Sao chép lịch và bảng xếp hạng để gửi Zalo
 
 Toàn bộ ứng dụng nằm trong `index.html`. Khi chạy dạng Claude artifact, dữ liệu dùng chung
