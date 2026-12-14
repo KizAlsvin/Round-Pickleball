@@ -6,6 +6,7 @@
 - Mỗi lượt ghép đồng đội mới, hạn chế gặp lại đối thủ, chia đều lượt nghỉ
 - Chọn tổng số trận cả buổi, app xếp sẵn toàn bộ các lượt và chia đều số trận cho mọi người
 - Đổi người hoặc số trận giữa buổi: "Xếp lại các lượt chưa đánh", giữ nguyên lượt đã có tỉ số
+- Đếm điểm trực tiếp theo luật giao bóng (side-out): đọc điểm "điểm đội giao – điểm đội nhận – người giao", tự đổi ô, đổi người giao, đổi giao; có hoàn tác; người xem thấy điểm đang đếm
 - Nhập tỉ số, tự tính bảng xếp hạng cá nhân (thắng → hiệu số → điểm ghi được)
 - Người đến muộn / về sớm: bật tắt trong Thiết lập rồi xếp lại
 - Sao chép lịch và bảng xếp hạng để gửi Zalo
