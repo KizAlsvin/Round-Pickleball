@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Round robin Pickleball</title>
-<meta name="claude:search" content="Ứng dụng xếp lịch round robin xoay vòng đồng đội cho câu lạc bộ pickleball đánh đôi. Người điều hành chọn người có mặt và số sân, app tự ghép cặp mới mỗi lượt, chia đều lượt nghỉ, nhập tỉ số 11 điểm hoặc đếm điểm trực tiếp theo luật giao bóng (đọc điểm kiểu 5-3-2, tự đổi người giao), và tự tính bảng xếp hạng cá nhân. Mọi người mở link cùng theo dõi kết quả trực tiếp. Giao diện sân xanh dương, bóng vàng, dùng tốt trên điện thoại.">
+<meta name="claude:search" content="Ứng dụng xếp lịch round robin xoay vòng đồng đội cho câu lạc bộ pickleball đánh đôi. Người điều hành chọn người có mặt và số sân, app tự ghép cặp mới mỗi lượt, chia đều lượt nghỉ, nhập tỉ số 11 điểm, tự tính bảng xếp hạng cá nhân và chia tiền sân, nước, banh theo thứ hạng. Mọi người mở link cùng theo dõi kết quả trực tiếp. Giao diện sân xanh dương, bóng vàng, dùng tốt trên điện thoại.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -104,24 +104,17 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 .hint b{color:var(--court)}
 .now{background:var(--ball);color:var(--ballink);font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;vertical-align:middle;margin-left:6px}
 .summary{background:var(--card);border-radius:14px;padding:12px 14px;margin:0 0 18px;font-size:15px}
-.call{text-align:center;margin:6px 0 2px;font-size:clamp(44px,14vw,64px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.callnote{text-align:center;color:var(--mute);font-size:14px;margin:0 0 10px}
-.lcourt{display:grid;grid-template-columns:1fr 1fr;background:var(--court);border:3px solid #fff;outline:5px solid var(--court2);border-radius:12px;margin:8px 5px 12px;color:#fff}
-.lcourt>div{display:grid;grid-template-rows:1fr 1fr}
-.lcourt>div:first-child{border-right:3px dashed #fff}
-.cell{padding:10px 8px;text-align:center;font-weight:700;overflow-wrap:anywhere;min-height:64px;display:flex;flex-direction:column;justify-content:center}
-.cell+.cell{border-top:2px solid rgba(255,255,255,.55)}
-.cell small{font-weight:500;opacity:.8;font-size:12px}
-.cell.srv{background:var(--ball);color:var(--ballink)}
-.cell.srv small{opacity:1}
-.lteam{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.big{min-height:76px;border:0;border-radius:14px;background:var(--deep);color:#fff;font-weight:700;font-size:15px;line-height:1.25;padding:8px;overflow-wrap:anywhere}
-.big b{display:block;font-size:13px;font-weight:600;opacity:.8}
-.big.serving{outline:3px solid var(--ball)}
-.done{background:var(--ball);color:var(--ballink);border-radius:14px;padding:12px;text-align:center;font-weight:700;margin:10px 0}
-.lbtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
-.lbtns .btn{padding:10px 6px}
-.livetag{background:#ff5a4f;color:#fff;font-size:11px;font-weight:700;border-radius:99px;padding:1px 7px}
+.costs .mem .amt{font-weight:700;font-variant-numeric:tabular-nums}
+.quick{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.quick button{min-height:40px;border-radius:99px;border:1px solid var(--line);background:var(--bg);padding:6px 14px;font-weight:600}
+.addcost{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:8px}
+.total{display:flex;justify-content:space-between;font-weight:800;font-size:18px;padding-top:10px}
+.pay td:nth-child(3){color:var(--mute)}
+.pay td:last-child{font-weight:800}
+.pay tfoot td{font-weight:800;border-bottom:0}
+.pct{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:10px 0}
+.pct label{display:flex;flex-direction:column;font-size:13px;color:var(--mute)}
+.pct input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:6px 10px;font-size:16px;width:100%}
 .banner{background:color-mix(in srgb,var(--ball) 30%,var(--bg));border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:14px}
 @media(prefers-reduced-motion:no-preference){.court{transition:transform .15s}button.court:active{transform:scale(.985)}}
 </style>
@@ -146,6 +139,23 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
     <div class="rhead"><h2>Bảng xếp hạng</h2><button class="btn" id="copyTable">Sao chép gửi Zalo</button></div>
     <p class="note">Xếp theo số trận thắng, bằng nhau thì xét hiệu số điểm, rồi tổng điểm ghi được.</p>
     <div id="table"></div>
+
+    <h2 style="margin-top:30px">Chia tiền</h2>
+    <div class="card costs">
+      <div id="costs"></div>
+      <div class="org" id="costForm">
+        <div class="quick"><button data-q="Tiền sân">Tiền sân</button><button data-q="Nước">Nước</button><button data-q="Banh">Banh</button><button data-q="Khác">Khác</button></div>
+        <div class="addcost"><input type="text" id="costName" placeholder="Khoản chi" autocomplete="off"><input type="text" id="costAmt" inputmode="decimal" placeholder="VD 300k" autocomplete="off"><button class="btn" id="addCost">Thêm</button></div>
+        <p class="note">Gõ số tiền đầy đủ (300000), hoặc viết tắt kiểu 300k, 1,5tr.</p>
+      </div>
+    </div>
+    <div id="split"></div>
+    <details class="org" id="pctBox"><summary style="min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer">Sửa tỉ lệ chia theo thứ hạng</summary>
+      <p class="note">Hạng 1 là người xếp đầu bảng. Tổng các tỉ lệ phải bằng 100%.</p>
+      <div class="pct" id="pctEd"></div>
+      <p class="err" id="pctErr"></p>
+      <button class="btn ghost" id="pctReset">Về mặc định</button>
+    </details>
   </section>
 
   <section id="v-thiet-lap" hidden>
@@ -210,7 +220,7 @@ const today=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+'
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 
 const st={db:null,local:false,can:true,roster:[],sessions:[],sel:ls.get('pbrr-sel'),scores:{},unsubScores:null,
-  pick:new Set(),courts:2,loaded:false,live:{},unsubLive:null,newTotal:null,edit:{sid:null,total:0}};
+  pick:new Set(),courts:2,loaded:false,newTotal:null,edit:{sid:null,total:0}};
 
 /* ---------- Kho dữ liệu trên máy (khi không có dữ liệu chung) ---------- */
 function localDB(){
@@ -311,7 +321,7 @@ function playCount(s){const c={};(s.rounds||[]).forEach(r=>r.matches.forEach(m=>
 
 /* ---------- Tính bảng xếp hạng ---------- */
 function standings(s){
-  const T={};s.players.forEach(p=>T[p.id]={name:p.name,g:0,w:0,l:0,pf:0,pa:0});
+  const T={};s.players.forEach(p=>T[p.id]={id:p.id,name:p.name,g:0,w:0,l:0,pf:0,pa:0});
   const up=(x,f,a,w)=>{const t=T[x];if(!t)return;t.g++;t.pf+=f;t.pa+=a;w?t.w++:t.l++};
   (s.rounds||[]).forEach(r=>r.matches.forEach((m,mi)=>{const sc=st.scores[r.id+'_'+mi];if(!sc)return;
     const aw=sc.a>sc.b;m.a.forEach(x=>up(x,sc.a,sc.b,aw));m.b.forEach(x=>up(x,sc.b,sc.a,!aw))}));
@@ -326,8 +336,7 @@ function courtHTML(s,r,m,mi){
   const sc=st.scores[r.id+'_'+mi];
   const w=sc?(sc.a>sc.b?'a':'b'):'';
   const side=(t,cls)=>'<div class="side '+cls+(w===t?' win':'')+'">'+m[t].map(id=>'<span>'+esc(nm(s,id))+'</span>').join('')+'</div>';
-  const L=!sc&&st.live[r.id+'_'+mi];
-  const mid=sc?'<b>'+esc(sc.a)+'</b><b>'+esc(sc.b)+'</b>':L?'<span class="livetag">Trực tiếp</span><b>'+esc(L.a)+'</b><b>'+esc(L.b)+'</b>':(st.can?'<span class="tap">Nhập tỉ số</span>':'<b>–</b>');
+  const mid=sc?'<b>'+esc(sc.a)+'</b><b>'+esc(sc.b)+'</b>':(st.can?'<span class="tap">Nhập tỉ số</span>':'<b>–</b>');
   const tag=st.can?'button':'div';
   return '<'+tag+' class="court"'+(st.can?' data-r="'+esc(r.id)+'" data-m="'+mi+'" aria-label="Nhập tỉ số sân '+m.c+'"':'')+'><span class="lbl">Sân '+m.c+'</span>'+side('a','k1')+'<div class="net">'+mid+'</div>'+side('b','k2')+'</'+tag+'>';
 }
@@ -401,7 +410,53 @@ function renderHead(){
   if(st.local){m.textContent='Trên máy này';m.className='chip'}
   else if(st.db){m.textContent=st.can?'Trực tiếp · Điều hành':'Trực tiếp · Chỉ xem';m.className='chip live'}
 }
-function renderAll(){renderHead();renderRounds();renderTable();renderSetup()}
+function renderAll(){renderHead();renderRounds();renderTable();renderMoney();renderSetup()}
+
+/* ---------- Chia tiền ---------- */
+const fmt=n=>Math.round(n).toLocaleString('vi-VN')+'đ';
+function parseAmt(t){
+  t=String(t||'').toLowerCase().replace(/\s/g,'');if(!t)return NaN;
+  let mul=1;if(/(tr|m|triệu)$/.test(t))mul=1e6;else if(/(k|n|nghìn|ngàn)$/.test(t))mul=1e3;
+  let d=t.replace(/[^\d.,]/g,'');
+  if(mul===1)d=d.replace(/[.,]/g,'');else d=d.replace(/[.,](?=\d{3}$)/,'').replace(',','.');
+  const v=parseFloat(d)*mul;return Number.isFinite(v)?Math.round(v):NaN;
+}
+// Mặc định: 4 người cuối bảng trả 10-20-30-40%, ai xếp trên nữa trả 0%
+function defPct(n){
+  if(n>=4)return [...Array(n-4).fill(0),10,20,30,40];
+  return {1:[100],2:[40,60],3:[20,30,50]}[n]||[];
+}
+function payers(s){const pc=playCount(s);return standings(s).filter(t=>pc[t.id])}
+function pctOf(s,n){return s.pct&&s.pct.n===n&&s.pct.v.length===n?s.pct.v:defPct(n)}
+function split(s){
+  const P=payers(s),n=P.length,pct=pctOf(s,n),total=(s.costs||[]).reduce((a,c)=>a+c.amt,0);
+  const sum=pct.reduce((a,b)=>a+b,0);
+  let rows=P.map((t,i)=>({...t,rank:i+1,p:pct[i]||0,pay:Math.round(total*(pct[i]||0)/100/1000)*1000}));
+  if(sum===100&&rows.length){const diff=total-rows.reduce((a,r)=>a+r.pay,0);let j=rows.length-1;while(j>0&&!rows[j].p)j--;rows[j].pay+=diff}
+  return {rows,total,sum,pct};
+}
+function renderMoney(){
+  const s=cur();
+  $('#costForm').hidden=!(st.can&&s);$('#pctBox').hidden=!(st.can&&s);
+  if(!s){$('#costs').innerHTML='<p class="note">Chưa có buổi chơi.</p>';$('#split').innerHTML='';return}
+  const C=s.costs||[],{rows,total,sum,pct}=split(s);
+  $('#costs').innerHTML=(C.length?C.map(c=>'<div class="mem"><span class="name">'+esc(c.name)+'</span><span class="amt">'+fmt(c.amt)+'</span>'+(st.can?'<button class="btn ghost danger" data-dc="'+esc(c.id)+'" aria-label="Xoá '+esc(c.name)+'">Xoá</button>':'')+'</div>').join(''):'<p class="note" style="margin:0">Chưa nhập khoản chi nào.</p>')+
+    '<div class="total"><span>Tổng bill</span><span>'+fmt(total)+'</span></div>';
+  const left=(s.rounds||[]).reduce((n,r)=>n+r.matches.filter((m,mi)=>!st.scores[r.id+'_'+mi]).length,0);
+  let h='';
+  if(sum!==100)h='<p class="err">Tổng tỉ lệ đang là '+sum+'%, cần đúng 100%. Sửa ở mục bên dưới.</p>';
+  h+='<table class="pay"><thead><tr><th>#</th><th>Người chơi</th><th>Tỉ lệ</th><th>Phải trả</th></tr></thead><tbody>'+
+    rows.map(r=>'<tr><td>'+r.rank+'</td><td><b>'+esc(r.name)+'</b></td><td>'+r.p+'%</td><td>'+(sum===100?fmt(r.pay):'–')+'</td></tr>').join('')+
+    '</tbody><tfoot><tr><td></td><td>Tổng</td><td>'+sum+'%</td><td>'+(sum===100?fmt(rows.reduce((a,r)=>a+r.pay,0)):'–')+'</td></tr></tfoot></table>';
+  if(left)h+='<p class="note">Còn '+left+' trận chưa có tỉ số, thứ hạng và số tiền có thể còn thay đổi.</p>';
+  h+='<p class="note">Làm tròn tới 1.000đ; phần lẻ cộng vào người trả nhiều nhất.</p>';
+  $('#split').innerHTML=h;
+  const ed=$('#pctEd');
+  if(!ed.contains(document.activeElement)){
+    ed.innerHTML=rows.map((r,i)=>'<label>Hạng '+(i+1)+'<input type="text" inputmode="numeric" data-pi="'+i+'" value="'+(pct[i]||0)+'" aria-label="Tỉ lệ hạng '+(i+1)+' (%)"></label>').join('');
+    $('#pctErr').textContent='';
+  }
+}
 
 /* ---------- Tab ---------- */
 function route(){
@@ -443,10 +498,9 @@ function scoreDialog(rid,mi){
   const s=cur();if(!s)return;
   const r=s.rounds.find(x=>x.id===rid);if(!r)return;
   const m=r.matches[mi],T=s.target||11,k=rid+'_'+mi,old=st.scores[k];
-  if(!old&&st.live[k]){liveDialog(rid,mi);return}
   const v={a:old?old.a:0,b:old?old.b:0};
   const team=t=>'<div class="team"><div class="nm">'+m[t].map(id=>esc(nm(s,id))).join('<br>')+'</div><div class="num" id="n'+t+'">'+v[t]+'</div><div class="ctl"><button data-d="'+t+'-">−</button><button data-d="'+t+'+">+</button><button class="e" data-d="'+t+'T">'+T+'</button></div></div>';
-  body.innerHTML='<h2 style="margin:0">Sân '+m.c+' · nhập tỉ số</h2><p class="note">Đội nào chạm '+T+' điểm trước là thắng.</p>'+(old?'':'<button class="btn dark" data-x="live" style="width:100%">Đếm điểm trực tiếp theo luật giao bóng</button>')+'<div class="score">'+team('a')+team('b')+'</div><p class="err" id="sErr"></p>'+
+  body.innerHTML='<h2 style="margin:0">Sân '+m.c+' · nhập tỉ số</h2><p class="note">Đội nào chạm '+T+' điểm trước là thắng.</p><div class="score">'+team('a')+team('b')+'</div><p class="err" id="sErr"></p>'+
     '<div class="row"><button class="btn ghost danger" data-x="del"'+(old?'':' hidden')+'>Xoá tỉ số</button><span class="grow"></span><button class="btn" data-x="0">Huỷ</button><button class="btn pri" data-x="1">Lưu</button></div>';
   const show=()=>{$('#na').textContent=v.a;$('#nb').textContent=v.b;$('#sErr').textContent=''};
   body.onclick=async e=>{
@@ -455,7 +509,6 @@ function scoreDialog(rid,mi){
       if(op==='+')v[t]=Math.min(T,v[t]+1);else if(op==='-')v[t]=Math.max(0,v[t]-1);else v[t]=T;show();return}
     const x=e.target.closest('[data-x]');if(!x)return;
     if(x.dataset.x==='0'){dlg.close();return}
-    if(x.dataset.x==='live'){liveDialog(rid,mi);return}
     const ref=st.db.collection('sessions/'+s.id+'/scores').doc(k);
     if(x.dataset.x==='del'){dlg.close();await write(()=>ref.delete());return}
     if(Math.max(v.a,v.b)!==T||Math.min(v.a,v.b)>=T){$('#sErr').textContent='Một đội phải đạt đúng '+T+' điểm, đội kia dưới '+T+'.';return}
@@ -463,70 +516,6 @@ function scoreDialog(rid,mi){
     if(!old||old.a!==v.a||old.b!==v.b)await write(()=>ref.set({a:v.a,b:v.b,at:Date.now()}));
   };
   dlg.onclose=null;dlg.showModal();
-}
-
-/* ---------- Đếm điểm trực tiếp (luật giao bóng, đánh đôi) ---------- */
-let lq=null,lbusy=false;
-async function saveLive(ref,data){lq={ref,data};if(lbusy)return;lbusy=true;
-  while(lq){const j=lq;lq=null;await write(()=>j.data?j.ref.set(j.data):j.ref.delete())}lbusy=false}
-const strip=L=>{const c=JSON.parse(JSON.stringify(L));delete c.hist;return c};
-// Đội thắng pha bóng: đội giao thắng thì +1 và đổi ô; đội giao thua thì người giao 1 -> 2, người giao 2 -> đổi giao
-function rally(L,w){
-  const n=strip(L);n.hist=[...(L.hist||[]).slice(-60),strip(L)];
-  const t=L.serve,o=t==='a'?'b':'a';
-  if(w===t){n[t]++;n.pos[t]=[L.pos[t][1],L.pos[t][0]]}
-  else if(L.srv===1){n.srv=2;n.server=L.pos[t].find(x=>x!==L.server)}
-  else{n.serve=o;n.srv=1;n.server=L.pos[o][0];n.so=(L.so||0)+1}
-  return n;
-}
-function liveDialog(rid,mi){
-  const s=cur();if(!s)return;
-  const r=s.rounds.find(x=>x.id===rid);if(!r)return;
-  const m=r.matches[mi],T=s.target||11,k=rid+'_'+mi;
-  const ref=st.db.collection('sessions/'+s.id+'/live').doc(k);
-  const ex=st.live[k];
-  let L=ex?JSON.parse(JSON.stringify(ex)):null;
-  let setup={serve:'a',pos:{a:[...m.a],b:[...m.b]}};
-  const N=id=>esc(nm(s,id)),tn=t=>m[t].map(N).join(' + ');
-  const draw=()=>{
-    if(!L){
-      const teamSet=t=>'<div class="card" style="margin:8px 0"><div class="row"><b class="grow">'+(t==='a'?'Đội 1':'Đội 2')+'</b><button class="btn ghost" data-sw="'+t+'">Đổi ô</button></div>'+
-        '<div class="note">Ô phải: <b>'+N(setup.pos[t][0])+'</b> · Ô trái: <b>'+N(setup.pos[t][1])+'</b></div></div>';
-      body.innerHTML='<h2 style="margin:0">Sân '+m.c+' · bắt đầu đếm</h2><p class="note">Đội nào giao bóng trước? Người đứng ô phải của đội đó giao đầu tiên, điểm đọc là 0 – 0 – 2.</p>'+
-        '<div class="seg" style="margin:8px 0"><button data-fs="a" aria-pressed="'+(setup.serve==='a')+'">'+tn('a')+'</button><button data-fs="b" aria-pressed="'+(setup.serve==='b')+'">'+tn('b')+'</button></div>'+
-        teamSet('a')+teamSet('b')+
-        '<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-x="close">Huỷ</button><button class="btn pri" data-x="go">Bắt đầu 0 – 0 – 2</button></div>';
-      return;
-    }
-    const t=L.serve,o=t==='a'?'b':'a',over=L.a>=T||L.b>=T,w=L.a>=T?'a':'b';
-    const side=x=>'<div>'+L.pos[x].map((id,i)=>'<div class="cell'+(!over&&id===L.server?' srv':'')+'"><small>Ô '+(i?'trái':'phải')+(!over&&id===L.server?' · giao bóng':'')+'</small>'+N(id)+'</div>').join('')+'</div>';
-    const si=L.pos[t].indexOf(L.server);
-    body.innerHTML='<b>Sân '+m.c+' · đếm trực tiếp</b><div class="note" style="margin:0">'+tn('a')+' <b>'+L.a+' – '+L.b+'</b> '+tn('b')+'</div>'+
-      (over?'<div class="done">'+tn(w)+' thắng '+Math.max(L.a,L.b)+' – '+Math.min(L.a,L.b)+'</div>'
-        :'<div class="call">'+L[t]+' – '+L[o]+' – '+L.srv+'</div><p class="callnote">Điểm đội giao – điểm đội nhận – người giao số '+L.srv+'. '+N(L.server)+' giao từ ô '+(si?'trái':'phải')+'.</p>')+
-      '<div class="lcourt">'+side('a')+side('b')+'</div>'+
-      (over?'':'<p class="note" style="margin:0 0 6px">Bấm vào đội thắng pha bóng vừa rồi:</p><div class="lteam"><button class="big'+(t==='a'?' serving':'')+'" data-w="a"><b>'+(t==='a'?'Đội giao':'Đội nhận')+'</b>'+tn('a')+'</button><button class="big'+(t==='b'?' serving':'')+'" data-w="b"><b>'+(t==='b'?'Đội giao':'Đội nhận')+'</b>'+tn('b')+'</button></div>')+
-      '<div class="lbtns"><button class="btn" data-x="undo"'+((L.hist||[]).length?'':' disabled')+'>Hoàn tác</button><button class="btn ghost danger" data-x="drop">Bỏ đếm</button>'+
-      (over?'<button class="btn pri" data-x="save">Lưu</button>':'<button class="btn" data-x="close">Đóng</button>')+'</div>'+
-      (over?'':'<p class="note" style="margin:8px 0 0">Đóng lại vẫn giữ điểm đang đếm, mở lại sân để đếm tiếp.</p>');
-  };
-  body.onclick=async e=>{
-    const fs=e.target.closest('[data-fs]');if(fs){setup.serve=fs.dataset.fs;draw();return}
-    const sw=e.target.closest('[data-sw]');if(sw){const t=sw.dataset.sw;setup.pos[t]=[setup.pos[t][1],setup.pos[t][0]];draw();return}
-    const w=e.target.closest('[data-w]');
-    if(w&&L&&L.a<T&&L.b<T){L=rally(L,w.dataset.w);if(navigator.vibrate)try{navigator.vibrate(15)}catch{};draw();saveLive(ref,L);return}
-    const x=e.target.closest('[data-x]');if(!x)return;
-    const a=x.dataset.x;
-    if(a==='close'){dlg.close();return}
-    if(a==='go'){L={serve:setup.serve,srv:2,a:0,b:0,pos:setup.pos,server:setup.pos[setup.serve][0],hist:[],at:Date.now()};draw();saveLive(ref,L);return}
-    if(a==='undo'&&L&&(L.hist||[]).length){const h=[...L.hist];const p=h.pop();L={...p,hist:h};draw();saveLive(ref,L);return}
-    if(a==='drop'){if(x.dataset.sure!=='1'){x.dataset.sure='1';x.textContent='Bấm lần nữa để bỏ';return}
-      L=null;draw();saveLive(ref,null);return}
-    if(a==='save'){dlg.close();
-      if(await write(()=>st.db.collection('sessions/'+s.id+'/scores').doc(k).set({a:L.a,b:L.b,at:Date.now()})))saveLive(ref,null);
-    }
-  };
-  dlg.onclose=null;draw();if(!dlg.open)dlg.showModal();
 }
 
 /* ---------- Văn bản để gửi ---------- */
@@ -538,7 +527,10 @@ function scheduleText(){
 }
 function tableText(){
   const s=cur();if(!s)return '';
-  return s.name+' – Bảng xếp hạng\n'+standings(s).map((t,i)=>{const d=t.pf-t.pa;return (i+1)+'. '+t.name+': '+t.w+' thắng, '+t.l+' thua ('+(d>0?'+':'')+d+')'}).join('\n');
+  const {rows,total,sum}=split(s),pay={};rows.forEach(r=>pay[r.id]=r);
+  let t=s.name+' – Bảng xếp hạng\n'+standings(s).map((t,i)=>{const d=t.pf-t.pa;return (i+1)+'. '+t.name+': '+t.w+' thắng, '+t.l+' thua ('+(d>0?'+':'')+d+')'}).join('\n');
+  if(total&&sum===100)t+='\n\nChia tiền (tổng '+fmt(total)+': '+(s.costs||[]).map(c=>c.name+' '+fmt(c.amt)).join(', ')+')\n'+rows.map(r=>r.rank+'. '+r.name+' ('+r.p+'%): '+fmt(r.pay)).join('\n');
+  return t;
 }
 
 /* ---------- Sự kiện ---------- */
@@ -625,6 +617,26 @@ async function addGuest(){
 $('#addGuest').addEventListener('click',addGuest);
 $('#guestName').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addGuest()}});
 dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
+document.querySelector('.quick').addEventListener('click',e=>{const b=e.target.closest('[data-q]');if(!b)return;$('#costName').value=b.dataset.q==='Khác'?'':b.dataset.q;(b.dataset.q==='Khác'?$('#costName'):$('#costAmt')).focus()});
+async function addCost(){
+  const s=cur();if(!s)return;
+  const name=$('#costName').value.trim().slice(0,40)||'Chi phí',amt=parseAmt($('#costAmt').value);
+  if(!(amt>0)){toast('Nhập số tiền hợp lệ, ví dụ 300000 hoặc 300k.');$('#costAmt').focus();return}
+  if(await write(()=>st.db.doc('sessions/'+s.id).update({costs:[...(s.costs||[]),{id:uid(),name,amt}]}))){$('#costName').value='';$('#costAmt').value='';$('#costName').focus()}
+}
+$('#addCost').addEventListener('click',addCost);
+$('#costAmt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addCost()}});
+$('#costs').addEventListener('click',async e=>{const b=e.target.closest('[data-dc]');const s=cur();if(!b||!s)return;
+  await write(()=>st.db.doc('sessions/'+s.id).update({costs:(s.costs||[]).filter(c=>c.id!==b.dataset.dc)}))});
+$('#pctEd').addEventListener('change',async()=>{
+  const s=cur();if(!s)return;
+  const v=[...document.querySelectorAll('#pctEd input')].map(i=>Math.max(0,Math.min(100,parseFloat(i.value.replace(',','.'))||0)));
+  const sum=v.reduce((a,b)=>a+b,0);
+  $('#pctErr').textContent=sum===100?'':'Tổng đang là '+sum+'%, cần đúng 100%.';
+  await write(()=>st.db.doc('sessions/'+s.id).update({pct:{n:v.length,v}}));
+});
+$('#pctReset').addEventListener('click',async()=>{const s=cur();if(!s)return;document.activeElement.blur();
+  await write(()=>st.db.doc('sessions/'+s.id).update({pct:null}))});
 
 /* ---------- Kết nối dữ liệu ---------- */
 function selectSession(id){
@@ -635,11 +647,6 @@ function selectSession(id){
   if(id)st.unsubScores=st.db.collection('sessions/'+id+'/scores').onSnapshot(q=>{
     const o={};q.docs.forEach(d=>{const v=d.data();if(v&&Number.isFinite(v.a)&&Number.isFinite(v.b))o[d.id]={a:v.a,b:v.b}});
     st.scores=o;renderAll()},()=>{});
-  if(st.unsubLive){st.unsubLive();st.unsubLive=null}
-  st.live={};
-  if(id)st.unsubLive=st.db.collection('sessions/'+id+'/live').onSnapshot(q=>{
-    const o={};q.docs.forEach(d=>{const v=d.data();if(v&&Number.isFinite(v.a)&&Number.isFinite(v.b))o[d.id]=v});
-    st.live=o;renderRounds()},()=>{});
   renderAll();
 }
 function start(db,local){
@@ -652,6 +659,8 @@ function start(db,local){
   db.collection('sessions').orderBy('createdAt','desc').limit(40).onSnapshot(q=>{
     st.sessions=q.docs.map(d=>{const v=d.data()||{};return {id:d.id,name:String(v.name||'Buổi chơi'),createdAt:v.createdAt||0,courts:+v.courts||1,target:+v.target||11,
       players:Array.isArray(v.players)?v.players.map(p=>({id:String(p.id),name:String(p.name),active:!!p.active})):[],
+      costs:Array.isArray(v.costs)?v.costs.filter(c=>c&&Number.isFinite(+c.amt)).map(c=>({id:String(c.id),name:String(c.name||'Chi phí'),amt:Math.max(0,Math.round(+c.amt))})):[],
+      pct:v.pct&&Array.isArray(v.pct.v)?{n:+v.pct.n,v:v.pct.v.map(x=>+x||0)}:null,
       rounds:Array.isArray(v.rounds)?v.rounds.filter(r=>r&&Array.isArray(r.matches)).map(r=>({id:String(r.id),sit:Array.isArray(r.sit)?r.sit.map(String):[],matches:r.matches.map(m=>({c:+m.c,a:m.a.map(String),b:m.b.map(String)}))})):[]}}).map(x=>({...x,total:Math.max(1,+(q.docs.find(d=>d.id===x.id).data()||{}).total||countM(x.rounds))}));
     if(!q.metadata.fromCache||q.docs.length){st.loaded=true;clearTimeout(timer)}
     const want=st.sessions.some(s=>s.id===st.sel)?st.sel:(st.sessions[0]||{}).id||null;
