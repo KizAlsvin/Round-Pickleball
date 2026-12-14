@@ -97,6 +97,13 @@ dialog::backdrop{background:rgba(5,15,30,.6)}
 .team .ctl button.e{background:var(--ball);color:var(--ballink);font-size:15px}
 .err{color:var(--warn);font-weight:600;min-height:1.5em;margin:4px 0}
 textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:10px;font:14px/1.5 ui-monospace,monospace;color:var(--ink)}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:52px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:22px;font-weight:800}
+.step output{min-width:64px;text-align:center;font-size:30px;font-weight:800}
+.hint{background:var(--bg);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:15px}
+.hint b{color:var(--court)}
+.now{background:var(--ball);color:var(--ballink);font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;vertical-align:middle;margin-left:6px}
+.summary{background:var(--card);border-radius:14px;padding:12px 14px;margin:0 0 18px;font-size:15px}
 .banner{background:color-mix(in srgb,var(--ball) 30%,var(--bg));border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:14px}
 @media(prefers-reduced-motion:no-preference){.court{transition:transform .15s}button.court:active{transform:scale(.985)}}
 </style>
@@ -131,10 +138,14 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
     </div>
 
     <div class="card org" id="curPlayersCard">
-      <h2>Người chơi trong buổi này</h2>
-      <p class="note">Bỏ chọn người về sớm, chọn người đến muộn. Thay đổi áp dụng từ lượt tạo tiếp theo.</p>
+      <h2>Sửa lịch buổi này</h2>
+      <p class="note">Bỏ chọn người về sớm, chọn người đến muộn, đổi số trận, rồi bấm “Xếp lại”. Các lượt đã có tỉ số được giữ nguyên.</p>
       <div class="picks" id="curPlayers"></div>
       <div class="row"><input type="text" id="guestName" class="grow" placeholder="Thêm người vào buổi này" autocomplete="off"><button class="btn" id="addGuest">Thêm</button></div>
+      <h3>Tổng số trận cả buổi</h3>
+      <div class="step" id="curStep"><button data-s="-" aria-label="Bớt 1 trận">−</button><output id="curTotal"></output><button data-s="+" aria-label="Thêm 1 trận">+</button></div>
+      <div class="hint" id="curHint"></div>
+      <button class="btn dark" id="regen" style="width:100%">Xếp lại các lượt chưa đánh</button>
     </div>
 
     <div class="card org">
@@ -147,8 +158,11 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
       <div class="row"><button class="btn ghost" id="pickAll">Chọn hết</button><button class="btn ghost" id="pickNone">Bỏ hết</button></div>
       <div class="picks" id="picks"></div>
       <div class="row"><input type="text" id="memName" class="grow" placeholder="Tên thành viên mới" autocomplete="off"><button class="btn" id="addMem">Thêm</button></div>
+      <h3>Tổng số trận cả buổi</h3>
+      <div class="step" id="newStep"><button data-s="-" aria-label="Bớt 1 trận">−</button><output id="newTotal"></output><button data-s="+" aria-label="Thêm 1 trận">+</button></div>
+      <div class="hint" id="newHint"></div>
       <p class="err" id="newErr"></p>
-      <button class="btn pri" id="createSess" style="width:100%">Tạo buổi và xếp lượt 1</button>
+      <button class="btn pri" id="createSess" style="width:100%">Tạo buổi và xếp toàn bộ lịch</button>
     </div>
 
     <div class="card org">
@@ -161,8 +175,8 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 </div></main>
 
 <div class="bar" id="bar" hidden><div class="wrap">
-  <button class="btn" id="copyRound">Sao chép lượt</button>
-  <button class="btn pri" id="nextRound">Tạo lượt mới</button>
+  <button class="btn" id="copyRound">Sao chép lịch</button>
+  <button class="btn pri" id="nextRound">Thêm 1 lượt</button>
 </div></div>
 
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
@@ -178,7 +192,7 @@ const today=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+'
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 
 const st={db:null,local:false,can:true,roster:[],sessions:[],sel:ls.get('pbrr-sel'),scores:{},unsubScores:null,
-  pick:new Set(),courts:2,loaded:false};
+  pick:new Set(),courts:2,loaded:false,newTotal:null,edit:{sid:null,total:0}};
 
 /* ---------- Kho dữ liệu trên máy (khi không có dữ liệu chung) ---------- */
 function localDB(){
@@ -231,9 +245,9 @@ function hist(s){
   });
   return H;
 }
-function makeRound(s){
+function makeRound(s,want){
   const act=s.players.filter(p=>p.active).map(p=>p.id);
-  const k=Math.min(s.courts,Math.floor(act.length/4));
+  const k=Math.min(want||s.courts,s.courts,Math.floor(act.length/4));
   if(!k)return null;
   const H=hist(s),r={};act.forEach(x=>r[x]=Math.random());
   const g=(o,x,d=0)=>o[x]??d;
@@ -256,6 +270,27 @@ function makeRound(s){
   return {id:uid(),matches:best.map((m,i)=>({c:i+1,a:m.a,b:m.b})),sit};
 }
 
+const countM=R=>(R||[]).reduce((n,r)=>n+r.matches.length,0);
+// Xếp các lượt cho tới khi đủ tổng số trận; ai đánh ít hơn được ưu tiên ra sân
+function plan(s,keep,total){
+  const rounds=[...keep];let rem=total-countM(keep);
+  while(rem>0&&rounds.length<200){
+    const r=makeRound({...s,rounds},rem);if(!r)break;
+    rounds.push(r);rem-=r.matches.length;
+  }
+  return rounds;
+}
+const hasScore=r=>r.matches.some((m,mi)=>st.scores[r.id+'_'+mi]);
+// Các lượt phải giữ: tới lượt cuối cùng đã có tỉ số
+function keptRounds(s){const R=s.rounds||[];let i=-1;R.forEach((r,j)=>{if(hasScore(r))i=j});return R.slice(0,i+1)}
+function hintText(n,m,courts,fixed){
+  if(n<4)return 'Cần ít nhất 4 người.';
+  if(m<1)return 'Chọn ít nhất 1 trận.';
+  const slots=4*m,b=Math.floor(slots/n),x=slots%n,rounds=Math.ceil(m/Math.min(courts,Math.floor(n/4)));
+  return '<b>'+m+' trận</b> chia thành khoảng <b>'+rounds+' lượt</b>. '+(x?(n-x)+' người đánh <b>'+b+' trận</b>, '+x+' người đánh <b>'+(b+1)+' trận</b>.':'Mỗi người đánh <b>'+b+' trận</b>.')+(fixed||m===n?'':' Gợi ý: '+n+' trận để mỗi người đánh 4 trận.');
+}
+function playCount(s){const c={};(s.rounds||[]).forEach(r=>r.matches.forEach(m=>[...m.a,...m.b].forEach(x=>c[x]=(c[x]||0)+1)));return c}
+
 /* ---------- Tính bảng xếp hạng ---------- */
 function standings(s){
   const T={};s.players.forEach(p=>T[p.id]={name:p.name,g:0,w:0,l:0,pf:0,pa:0});
@@ -277,9 +312,9 @@ function courtHTML(s,r,m,mi){
   const tag=st.can?'button':'div';
   return '<'+tag+' class="court"'+(st.can?' data-r="'+esc(r.id)+'" data-m="'+mi+'" aria-label="Nhập tỉ số sân '+m.c+'"':'')+'><span class="lbl">Sân '+m.c+'</span>'+side('a','k1')+'<div class="net">'+mid+'</div>'+side('b','k2')+'</'+tag+'>';
 }
-function roundHTML(s,r,n){
+function roundHTML(s,r,n,now){
   const done=r.matches.filter((m,mi)=>st.scores[r.id+'_'+mi]).length;
-  return '<div class="round"><div class="rhead"><h2>Lượt '+n+'</h2><span class="note">'+done+'/'+r.matches.length+' trận có kết quả</span></div>'+
+  return '<div class="round'+(now?' cur':'')+'"><div class="rhead"><h2>Lượt '+n+(now?'<span class="now">Đang đánh</span>':'')+'</h2><span class="note">'+done+'/'+r.matches.length+' trận có kết quả</span></div>'+
     '<div class="courts">'+r.matches.map((m,mi)=>courtHTML(s,r,m,mi)).join('')+'</div>'+
     (r.sit.length?'<p class="sit">Nghỉ: <b>'+r.sit.map(id=>esc(nm(s,id))).join(', ')+'</b></p>':'')+'</div>';
 }
@@ -289,19 +324,26 @@ function renderRounds(){
   if(!st.loaded){el.innerHTML='<p class="note">Đang tải dữ liệu…</p>';return}
   if(!s){
     el.innerHTML='<div class="empty"><div class="ballart"></div><h2>Chưa có buổi chơi nào</h2><p class="note">'+
-      (st.can?'Vào Thiết lập, chọn người có mặt và số sân để bắt đầu.':'Người điều hành chưa tạo buổi chơi. Trang sẽ tự cập nhật.')+'</p>'+
+      (st.can?'Vào Thiết lập, chọn người có mặt, số sân và số trận để xếp lịch.':'Người điều hành chưa tạo buổi chơi. Trang sẽ tự cập nhật.')+'</p>'+
       (st.can?'<a class="btn pri" href="#thiet-lap" style="display:inline-block;text-decoration:none">Tạo buổi chơi</a>':'')+'</div>';
     return;
   }
   const R=s.rounds||[];
-  if(!R.length){el.innerHTML='<div class="empty"><h2>Chưa có lượt nào</h2><p class="note">'+(s.players.filter(p=>p.active).length<4?'Cần ít nhất 4 người đang chơi.':'Bấm “Tạo lượt mới”.')+'</p></div>';return}
-  const last=R.length-1;
-  let h=roundHTML(s,R[last],R.length);
-  if(st.can)h+='<p><button class="btn ghost danger" id="delRound">Xoá lượt '+R.length+'</button></p>';
-  if(last>0)h+='<h3>Các lượt trước</h3>'+R.slice(0,last).map((r,i)=>({r,i})).reverse().map(({r,i})=>{
-    const done=r.matches.filter((m,mi)=>st.scores[r.id+'_'+mi]).length;
-    return '<details class="old"'+(done<r.matches.length?' open':'')+'><summary>Lượt '+(i+1)+' · '+done+'/'+r.matches.length+' trận có kết quả</summary>'+roundHTML(s,r,i+1)+'</details>'}).join('');
+  if(!R.length){el.innerHTML='<div class="empty"><h2>Chưa có lượt nào</h2><p class="note">'+(s.players.filter(p=>p.active).length<4?'Cần ít nhất 4 người đang chơi.':'Vào Thiết lập để xếp lịch.')+'</p></div>';return}
+  const total=countM(R),done=R.reduce((n,r)=>n+r.matches.filter((m,mi)=>st.scores[r.id+'_'+mi]).length,0);
+  const pc=playCount(s),groups={};
+  s.players.filter(p=>pc[p.id]||p.active).forEach(p=>{const n=pc[p.id]||0;(groups[n]=groups[n]||[]).push(p.name)});
+  const ks=Object.keys(groups).map(Number).sort((a,b)=>b-a);
+  const per=ks.length===1?'Mỗi người đánh <b>'+ks[0]+' trận</b>.':ks.map(k=>'<b>'+k+' trận</b>: '+groups[k].map(esc).join(', ')).join('<br>');
+  const ci=R.findIndex(r=>r.matches.some((m,mi)=>!st.scores[r.id+'_'+mi]));
+  let h='<div class="summary"><b>'+total+' trận · '+R.length+' lượt</b> · đã có kết quả '+done+'/'+total+'<br>'+per+'</div>';
+  h+=R.map((r,i)=>{
+    const body=roundHTML(s,r,i+1,i===ci);
+    if(ci>=0&&i<ci)return '<details class="old"><summary>Lượt '+(i+1)+' · xong</summary>'+body+'</details>';
+    return body}).join('');
+  if(ci<0)h+='<p class="note" style="text-align:center">Đã đánh xong tất cả các trận. Xem bảng xếp hạng.</p>';
   el.innerHTML=h;
+  if(ci>0&&!st.scrolled){st.scrolled=true;const c=el.querySelector('.cur');if(c)c.scrollIntoView({block:'start'})}
 }
 function renderTable(){
   const s=cur(),el=$('#table');
@@ -314,12 +356,21 @@ function renderTable(){
 function renderSetup(){
   const s=cur();
   $('#sessSel').innerHTML=st.sessions.length?st.sessions.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===st.sel?' selected':'')+'>'+esc(x.name)+'</option>').join(''):'<option>Chưa có buổi nào</option>';
-  $('#sessInfo').textContent=s?(s.players.length+' người · '+s.courts+' sân · '+(s.rounds||[]).length+' lượt · đánh tới '+(s.target||11)+' điểm (11 chạm)'):'';
+  $('#sessInfo').textContent=s?(s.players.length+' người · '+s.courts+' sân · '+countM(s.rounds)+' trận · '+(s.rounds||[]).length+' lượt · đánh tới '+(s.target||11)+' điểm (11 chạm)'):'';
   document.querySelectorAll('.org').forEach(e=>e.hidden=!st.can);
   $('#curPlayersCard').hidden=!(st.can&&s);
   if(s)$('#curPlayers').innerHTML=s.players.map(p=>'<button class="pick" data-tog="'+esc(p.id)+'" aria-pressed="'+!!p.active+'"><span>'+esc(p.name)+'</span></button>').join('');
   $('#picks').innerHTML=st.roster.length?st.roster.map(p=>'<button class="pick" data-pick="'+esc(p.id)+'" aria-pressed="'+st.pick.has(p.id)+'"><span>'+esc(p.name)+'</span></button>').join(''):'<p class="note">Chưa có thành viên. Gõ tên bên dưới để thêm.</p>';
   $('#pickCount').textContent='('+st.pick.size+' người)';
+  const nt=st.newTotal??Math.max(1,st.pick.size);
+  $('#newTotal').textContent=nt;$('#newHint').innerHTML=hintText(st.pick.size,nt,st.courts,st.newTotal!=null);
+  if(s){
+    if(st.edit.sid!==s.id)st.edit={sid:s.id,total:s.total};
+    const na=s.players.filter(p=>p.active).length;
+    $('#curTotal').textContent=st.edit.total;
+    const kept=keptRounds(s),kd=countM(kept);
+    $('#curHint').innerHTML=(kept.length?'Giữ '+kept.length+' lượt đã có tỉ số ('+kd+' trận). Xếp lại '+Math.max(0,st.edit.total-kd)+' trận còn lại cho '+na+' người đang chơi.':hintText(na,st.edit.total,s.courts,true));
+  }
   document.querySelectorAll('#courtSeg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.c===st.courts));
   $('#members').innerHTML=st.roster.length?st.roster.map(p=>'<div class="mem"><span class="name">'+esc(p.name)+'</span><button class="btn ghost" data-ren="'+esc(p.id)+'">Đổi tên</button><button class="btn ghost danger" data-del="'+esc(p.id)+'">Xoá</button></div>').join(''):'<p class="note">Thành viên thêm ở phần “Tạo buổi mới” sẽ được lưu ở đây cho các buổi sau.</p>';
   $('#aboutMode').textContent=st.local?'Đang lưu trên máy này: người khác chưa xem được. Hãy mở trang từ đường link Claude để dùng dữ liệu chung.':'Dữ liệu dùng chung: ai mở đường link này đều thấy lịch và tỉ số cập nhật trực tiếp.';
@@ -394,12 +445,11 @@ function scoreDialog(rid,mi){
 }
 
 /* ---------- Văn bản để gửi ---------- */
-function roundText(){
+function scheduleText(){
   const s=cur();if(!s||!(s.rounds||[]).length)return '';
-  const R=s.rounds,r=R[R.length-1];
-  return s.name+' – Lượt '+R.length+'\n'+r.matches.map((m,mi)=>{const sc=st.scores[r.id+'_'+mi];
+  return s.name+' – Lịch thi đấu ('+countM(s.rounds)+' trận)\n'+s.rounds.map((r,i)=>'\nLượt '+(i+1)+'\n'+r.matches.map((m,mi)=>{const sc=st.scores[r.id+'_'+mi];
     return 'Sân '+m.c+': '+m.a.map(id=>nm(s,id)).join(' + ')+' vs '+m.b.map(id=>nm(s,id)).join(' + ')+(sc?'  ('+sc.a+'–'+sc.b+')':'')}).join('\n')+
-    (r.sit.length?'\nNghỉ: '+r.sit.map(id=>nm(s,id)).join(', '):'');
+    (r.sit.length?'\nNghỉ: '+r.sit.map(id=>nm(s,id)).join(', '):'')).join('\n');
 }
 function tableText(){
   const s=cur();if(!s)return '';
@@ -407,28 +457,35 @@ function tableText(){
 }
 
 /* ---------- Sự kiện ---------- */
-$('#rounds').addEventListener('click',async e=>{
-  const c=e.target.closest('button.court');if(c){scoreDialog(c.dataset.r,+c.dataset.m);return}
-  if(e.target.closest('#delRound')){
-    const s=cur();if(!s)return;const R=s.rounds||[];if(!R.length)return;
-    if(!await ask('Xoá lượt '+R.length+' và tỉ số của lượt này?','Xoá'))return;
-    const r=R[R.length-1];
-    if(await write(()=>st.db.doc('sessions/'+s.id).update({rounds:R.slice(0,-1)})))
-      for(let i=0;i<r.matches.length;i++)if(st.scores[r.id+'_'+i])await write(()=>st.db.collection('sessions/'+s.id+'/scores').doc(r.id+'_'+i).delete());
-  }
+$('#rounds').addEventListener('click',e=>{
+  const c=e.target.closest('button.court');if(c)scoreDialog(c.dataset.r,+c.dataset.m);
 });
 $('#nextRound').addEventListener('click',async()=>{
   const s=cur();if(!s)return;
   const R=s.rounds||[];
-  if(R.length){const r=R[R.length-1];const miss=r.matches.filter((m,mi)=>!st.scores[r.id+'_'+mi]).length;
-    if(miss&&!await ask('Lượt '+R.length+' còn '+miss+' trận chưa có tỉ số. Vẫn tạo lượt mới?','Tạo lượt'))return}
   const nr=makeRound(s);
-  if(!nr){toast('Cần ít nhất 4 người đang chơi để tạo lượt.');return}
+  if(!nr){toast('Cần ít nhất 4 người đang chơi để thêm lượt.');return}
+  if(!await ask('Thêm lượt '+(R.length+1)+' ('+nr.matches.length+' trận) vào cuối lịch?','Thêm'))return;
   $('#nextRound').disabled=true;
-  await write(()=>st.db.doc('sessions/'+s.id).update({rounds:[...R,nr]}));
-  $('#nextRound').disabled=false;scrollTo({top:0});
+  const rounds=[...R,nr];
+  if(await write(()=>st.db.doc('sessions/'+s.id).update({rounds,total:countM(rounds)})))st.edit.sid=null;
+  $('#nextRound').disabled=false;
 });
-$('#copyRound').addEventListener('click',()=>{const t=roundText();if(t)copy(t)});
+$('#regen').addEventListener('click',async()=>{
+  const s=cur();if(!s)return;
+  if(s.players.filter(p=>p.active).length<4){toast('Cần ít nhất 4 người đang chơi.');return}
+  const kept=keptRounds(s);
+  if(!await ask('Xếp lại các lượt chưa có tỉ số? Lịch phía sau sẽ thay đổi.','Xếp lại'))return;
+  const rounds=plan(s,kept,Math.max(st.edit.total,countM(kept)));
+  $('#regen').disabled=true;
+  if(await write(()=>st.db.doc('sessions/'+s.id).update({rounds,total:countM(rounds)}))){st.edit.sid=null;st.scrolled=false;location.hash='#luot'}
+  $('#regen').disabled=false;
+});
+function stepper(sel,get,set){$(sel).addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;
+  set(Math.max(1,Math.min(60,get()+(b.dataset.s==='+'?1:-1))));renderSetup()})}
+stepper('#newStep',()=>st.newTotal??Math.max(1,st.pick.size),v=>st.newTotal=v);
+stepper('#curStep',()=>st.edit.total,v=>st.edit.total=v);
+$('#copyRound').addEventListener('click',()=>{const t=scheduleText();if(t)copy(t)});
 $('#copyTable').addEventListener('click',()=>{const t=tableText();if(t)copy(t)});
 $('#sessSel').addEventListener('change',e=>selectSession(e.target.value));
 $('#courtSeg').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){st.courts=+b.dataset.c;renderSetup()}});
@@ -459,11 +516,12 @@ $('#createSess').addEventListener('click',async()=>{
   $('#newErr').textContent='';
   const s={id:uid(),name:$('#newName').value.trim().slice(0,60)||'Buổi '+today(),createdAt:Date.now(),courts:st.courts,target:11,
     players:ps.map(p=>({id:p.id,name:p.name,active:true})),rounds:[]};
-  s.rounds=[makeRound(s)];
+  const total=st.newTotal??ps.length;
+  s.rounds=plan(s,[],total);s.total=countM(s.rounds);
   $('#createSess').disabled=true;
   const ok=await write(()=>st.db.doc('sessions/'+s.id).set(s));
   $('#createSess').disabled=false;
-  if(ok){$('#newName').value='';selectSession(s.id);location.hash='#luot'}
+  if(ok){$('#newName').value='';st.newTotal=null;st.scrolled=false;selectSession(s.id);location.hash='#luot'}
 });
 $('#curPlayers').addEventListener('click',async e=>{
   const b=e.target.closest('[data-tog]');const s=cur();if(!b||!s)return;
@@ -504,7 +562,7 @@ function start(db,local){
   db.collection('sessions').orderBy('createdAt','desc').limit(40).onSnapshot(q=>{
     st.sessions=q.docs.map(d=>{const v=d.data()||{};return {id:d.id,name:String(v.name||'Buổi chơi'),createdAt:v.createdAt||0,courts:+v.courts||1,target:+v.target||11,
       players:Array.isArray(v.players)?v.players.map(p=>({id:String(p.id),name:String(p.name),active:!!p.active})):[],
-      rounds:Array.isArray(v.rounds)?v.rounds.filter(r=>r&&Array.isArray(r.matches)).map(r=>({id:String(r.id),sit:Array.isArray(r.sit)?r.sit.map(String):[],matches:r.matches.map(m=>({c:+m.c,a:m.a.map(String),b:m.b.map(String)}))})):[]}});
+      rounds:Array.isArray(v.rounds)?v.rounds.filter(r=>r&&Array.isArray(r.matches)).map(r=>({id:String(r.id),sit:Array.isArray(r.sit)?r.sit.map(String):[],matches:r.matches.map(m=>({c:+m.c,a:m.a.map(String),b:m.b.map(String)}))})):[]}}).map(x=>({...x,total:Math.max(1,+(q.docs.find(d=>d.id===x.id).data()||{}).total||countM(x.rounds))}));
     if(!q.metadata.fromCache||q.docs.length){st.loaded=true;clearTimeout(timer)}
     const want=st.sessions.some(s=>s.id===st.sel)?st.sel:(st.sessions[0]||{}).id||null;
     if(want!==st.sel||!st.unsubScores)selectSession(want);else renderAll();
