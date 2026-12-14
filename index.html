@@ -103,6 +103,10 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 .hint{background:var(--bg);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:15px}
 .hint b{color:var(--court)}
 .now{background:var(--ball);color:var(--ballink);font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;vertical-align:middle;margin-left:6px}
+.ended{background:var(--deep);color:#fff;border-radius:14px;padding:16px;margin:0 0 18px}
+.ended h2{margin:0 0 6px;color:var(--ball)}
+.ended p{margin:4px 0}
+.ended .btn{margin-top:10px}
 .summary{background:var(--card);border-radius:14px;padding:12px 14px;margin:0 0 18px;font-size:15px}
 .costs .mem .amt{font-weight:700;font-variant-numeric:tabular-nums}
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
@@ -197,7 +201,7 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
       <button class="btn dark" id="regen" style="width:100%">Xếp lại các lượt chưa đánh</button>
     </div>
 
-    <div class="card org">
+    <div class="card org" id="createCard">
       <h2>Tạo buổi mới</h2>
       <label class="note" for="newName">Tên buổi</label>
       <input type="text" id="newName" autocomplete="off">
@@ -224,8 +228,10 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 </div></main>
 
 <div class="bar" id="bar" hidden><div class="wrap">
-  <button class="btn" id="copyRound">Sao chép lịch</button>
-  <button class="btn pri" id="nextRound">Thêm 1 lượt</button>
+  <button class="btn" id="copyRound">Sao chép</button>
+  <button class="btn" id="nextRound">Thêm lượt</button>
+  <button class="btn dark" id="endSess">Kết thúc</button>
+  <button class="btn pri" id="newSess" hidden>Tạo buổi mới</button>
 </div></div>
 
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
@@ -371,6 +377,8 @@ function roundHTML(s,r,n,now){
 function renderRounds(){
   const s=cur(),el=$('#rounds');
   $('#bar').hidden=!(s&&st.can);
+  const end=!!(s&&s.ended);
+  $('#nextRound').hidden=end;$('#endSess').hidden=end;$('#newSess').hidden=!end;
   if(!st.loaded){el.innerHTML='<p class="note">Đang tải dữ liệu…</p>';return}
   if(!s){
     el.innerHTML='<div class="empty"><div class="ballart"></div><h2>Chưa có buổi chơi nào</h2><p class="note">'+
@@ -386,14 +394,22 @@ function renderRounds(){
   const ks=Object.keys(groups).map(Number).sort((a,b)=>b-a);
   const per=ks.length===1?'Mỗi người đánh <b>'+ks[0]+' trận</b>.':ks.map(k=>'<b>'+k+' trận</b>: '+groups[k].map(esc).join(', ')).join('<br>');
   const ci=R.findIndex(r=>r.matches.some((m,mi)=>!st.scores[r.id+'_'+mi]));
-  let h='<div class="summary"><b>'+total+' trận · '+R.length+' lượt</b> · đã có kết quả '+done+'/'+total+'<br>'+per+'</div>';
+  let h='';
+  if(s.ended){
+    const sp=split(s),top=standings(s).find(t=>t.g);
+    h+='<div class="ended"><h2>Buổi đã kết thúc</h2><p>'+done+'/'+total+' trận có kết quả'+(top?' · Nhất: <b>'+esc(top.name)+'</b>':'')+'</p>'+
+      (sp.total?'<p>Tổng bill <b>'+fmt(sp.total)+'</b>. Xem phần chia tiền ở tab Xếp hạng.</p>':'<p>Chưa nhập chi phí.</p>')+
+      '<div class="row"><a class="btn pri" href="#bxh" style="text-decoration:none">Xem xếp hạng</a>'+(st.can?'<button class="btn" id="reopen" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.4)">Mở lại buổi</button>':'')+'</div></div>';
+  }
+  h+='<div class="summary"><b>'+total+' trận · '+R.length+' lượt</b> · đã có kết quả '+done+'/'+total+'<br>'+per+'</div>';
   h+=R.map((r,i)=>{
     const body=roundHTML(s,r,i+1,i===ci);
-    if(ci>=0&&i<ci)return '<details class="old"><summary>Lượt '+(i+1)+' · xong</summary>'+body+'</details>';
+    if(s.ended||(ci>=0&&i<ci)){const d=r.matches.filter((m,mi)=>st.scores[r.id+'_'+mi]).length;
+      return '<details class="old"><summary>Lượt '+(i+1)+' · '+(d===r.matches.length?'xong':d+'/'+r.matches.length+' trận có kết quả')+'</summary>'+body+'</details>'}
     return body}).join('');
-  if(ci<0)h+='<p class="note" style="text-align:center">Đã đánh xong tất cả các trận. Xem bảng xếp hạng.</p>';
+  if(ci<0&&!s.ended)h+='<p class="note" style="text-align:center">Đã đánh xong tất cả các trận. Bấm “Kết thúc” để chốt và tạo buổi mới.</p>';
   el.innerHTML=h;
-  if(ci>0&&!st.scrolled){st.scrolled=true;const c=el.querySelector('.cur');if(c)c.scrollIntoView({block:'start'})}
+  if(ci>0&&!s.ended&&!st.scrolled){st.scrolled=true;const c=el.querySelector('.cur');if(c)c.scrollIntoView({block:'start'})}
 }
 function renderTable(){
   const s=cur(),el=$('#table');
@@ -527,7 +543,7 @@ function renderHistory(){
     :'<p class="note">Chưa có dữ liệu.</p>');
   H.people=people;
   $('#hSessions').innerHTML=info.length?info.map(x=>{const s=x.s;
-    const meta=s.players.length+' người · '+(x.ready?x.done+'/'+x.all+' trận':'…')+(x.top?' · Nhất: '+esc(x.top.name):'')+(x.ready&&x.total&&!x.ok?' · tỉ lệ chưa đủ 100%':'');
+    const meta=(s.ended?'':'Đang diễn ra · ')+s.players.length+' người · '+(x.ready?x.done+'/'+x.all+' trận':'…')+(x.top?' · Nhất: '+esc(x.top.name):'')+(x.ready&&x.total&&!x.ok?' · tỉ lệ chưa đủ 100%':'');
     return '<div class="sess"><button class="open" data-open="'+esc(s.id)+'"><span class="t">'+esc(s.name)+'</span><span class="m">'+meta+'</span></button><span class="bill">'+(x.ready?fmt(x.total):'')+'</span>'+
       (st.can?'<button class="btn ghost danger" data-dels="'+esc(s.id)+'" aria-label="Xoá buổi '+esc(s.name)+'">Xoá</button>':'')+'</div>'}).join('')
     :'<p class="note">Chưa có buổi nào.</p>';
@@ -614,8 +630,9 @@ function tableText(){
 }
 
 /* ---------- Sự kiện ---------- */
-$('#rounds').addEventListener('click',e=>{
+$('#rounds').addEventListener('click',async e=>{
   const c=e.target.closest('button.court');if(c)scoreDialog(c.dataset.r,+c.dataset.m);
+  if(e.target.closest('#reopen')){const s=cur();if(s)await write(()=>st.db.doc('sessions/'+s.id).update({ended:false}))}
 });
 $('#nextRound').addEventListener('click',async()=>{
   const s=cur();if(!s)return;
@@ -642,6 +659,20 @@ function stepper(sel,get,set){$(sel).addEventListener('click',e=>{const b=e.targ
   set(Math.max(1,Math.min(60,get()+(b.dataset.s==='+'?1:-1))));renderSetup()})}
 stepper('#newStep',()=>st.newTotal??Math.max(1,st.pick.size),v=>st.newTotal=v);
 stepper('#curStep',()=>st.edit.total,v=>st.edit.total=v);
+$('#endSess').addEventListener('click',async()=>{
+  const s=cur();if(!s)return;
+  const left=(s.rounds||[]).reduce((n,r)=>n+r.matches.filter((m,mi)=>!st.scores[r.id+'_'+mi]).length,0);
+  const noCost=!(s.costs||[]).length;
+  const warn=[left?'còn '+left+' trận chưa có tỉ số':'',noCost?'chưa nhập chi phí':''].filter(Boolean).join(' và ');
+  if(!await ask('Kết thúc '+s.name+'?'+(warn?' Lưu ý: '+warn+'.':' Bảng xếp hạng và chia tiền sẽ được chốt vào lịch sử.'),'Kết thúc'))return;
+  if(await write(()=>st.db.doc('sessions/'+s.id).update({ended:true,endedAt:Date.now()})))scrollTo({top:0});
+});
+$('#newSess').addEventListener('click',()=>newFrom(cur()));
+function newFrom(s){
+  if(s){const ids=new Set(st.roster.map(p=>p.id));st.pick=new Set(s.players.filter(p=>p.active&&ids.has(p.id)).map(p=>p.id));st.courts=s.courts}
+  st.newTotal=null;location.hash='#thiet-lap';renderSetup();
+  requestAnimationFrame(()=>{$('#createCard').scrollIntoView({block:'start'})});
+}
 $('#copyRound').addEventListener('click',()=>{const t=scheduleText();if(t)copy(t)});
 $('#copyTable').addEventListener('click',()=>{const t=tableText();if(t)copy(t)});
 $('#sessSel').addEventListener('change',e=>selectSession(e.target.value));
@@ -763,6 +794,7 @@ function start(db,local){
   db.collection('sessions').orderBy('createdAt','desc').limit(300).onSnapshot(q=>{
     st.sessions=q.docs.map(d=>{const v=d.data()||{};return {id:d.id,name:String(v.name||'Buổi chơi'),createdAt:v.createdAt||0,courts:+v.courts||1,target:+v.target||11,
       players:Array.isArray(v.players)?v.players.map(p=>({id:String(p.id),name:String(p.name),active:!!p.active})):[],
+      ended:!!v.ended,endedAt:+v.endedAt||0,
       costs:Array.isArray(v.costs)?v.costs.filter(c=>c&&Number.isFinite(+c.amt)).map(c=>({id:String(c.id),name:String(c.name||'Chi phí'),amt:Math.max(0,Math.round(+c.amt))})):[],
       pct:v.pct&&Array.isArray(v.pct.v)?{n:+v.pct.n,v:v.pct.v.map(x=>+x||0)}:null,
       rounds:Array.isArray(v.rounds)?v.rounds.filter(r=>r&&Array.isArray(r.matches)).map(r=>({id:String(r.id),sit:Array.isArray(r.sit)?r.sit.map(String):[],matches:r.matches.map(m=>({c:+m.c,a:m.a.map(String),b:m.b.map(String)}))})):[]}}).map(x=>({...x,total:Math.max(1,+(q.docs.find(d=>d.id===x.id).data()||{}).total||countM(x.rounds))}));
