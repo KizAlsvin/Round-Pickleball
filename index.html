@@ -147,6 +147,12 @@ tr.isPaid td:nth-child(4){text-decoration:line-through;color:var(--mute)}
 .fun span{font-size:14px}
 .owe{color:var(--warn);font-weight:800}
 .imgwrap img{display:block;width:100%;border-radius:12px;margin:10px 0;-webkit-touch-callout:default;user-select:auto}
+.sum{cursor:pointer;font-weight:800;font-size:18px;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
+.sum{position:relative;padding-right:32px;list-style:none}.sum::-webkit-details-marker{display:none}
+.sum::after{content:"";position:absolute;right:6px;top:50%;width:11px;height:11px;border-right:3px solid var(--mute);border-bottom:3px solid var(--mute);transform:translateY(-70%) rotate(45deg)}
+details[open]>.sum::after{transform:translateY(-20%) rotate(-135deg)}
+.sum .note{font-weight:400;font-size:14px;margin:0}
+details.card[open] .sum{margin-bottom:6px}
 .banner{background:color-mix(in srgb,var(--ball) 30%,var(--bg));border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:14px}
 @media(prefers-reduced-motion:no-preference){.court{transition:transform .15s}button.court:active{transform:scale(.985)}}
 </style>
@@ -211,9 +217,8 @@ tr.isPaid td:nth-child(4){text-decoration:line-through;color:var(--mute)}
       <p class="note" id="sessInfo"></p>
     </div>
 
-    <div class="card org" id="curPlayersCard">
-      <h2>Sửa lịch buổi này</h2>
-      <p class="note">Bỏ chọn người về sớm, chọn người đến muộn, đổi số trận, rồi bấm “Xếp lại”. Các lượt đã có tỉ số được giữ nguyên.</p>
+    <details class="card org" id="curPlayersCard">
+      <summary class="sum">Sửa lịch buổi này <span class="note">người đến muộn, về sớm, đổi số trận</span></summary>
       <div class="picks" id="curPlayers"></div>
       <div class="row"><input type="text" id="guestName" class="grow" placeholder="Thêm người vào buổi này" autocomplete="off"><button class="btn" id="addGuest">Thêm</button></div>
       <div class="steps">
@@ -224,7 +229,7 @@ tr.isPaid td:nth-child(4){text-decoration:line-through;color:var(--mute)}
       </div>
       <div class="hint" id="curHint"></div>
       <button class="btn dark" id="regen" style="width:100%">Xếp lại các lượt chưa đánh</button>
-    </div>
+    </details>
 
     <div class="card org" id="createCard">
       <h2>Tạo buổi mới</h2>
@@ -470,7 +475,7 @@ function renderTable(){
 function renderSetup(){
   const s=cur();
   $('#sessSel').innerHTML=st.sessions.length?st.sessions.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===st.sel?' selected':'')+'>'+esc(x.name)+'</option>').join(''):'<option>Chưa có buổi nào</option>';
-  $('#sessInfo').textContent=s?(s.players.length+' người · '+s.courts+' sân · '+countM(s.rounds)+' trận · '+(s.rounds||[]).length+' lượt · đánh tới '+(s.target||11)+' điểm (11 chạm)'):'';
+  $('#sessInfo').textContent=s?(s.players.length+' người · '+s.courts+' sân · '+countM(s.rounds)+' trận · '+(s.rounds||[]).length+' lượt'+(s.ended?' · đã kết thúc':'')):'';
   document.querySelectorAll('.org').forEach(e=>e.hidden=!st.can);
   $('#curPlayersCard').hidden=!(st.can&&s);
   if(s)$('#curPlayers').innerHTML=s.players.map(p=>'<button class="pick" data-tog="'+esc(p.id)+'" aria-pressed="'+!!p.active+'"><span>'+esc(p.name)+'</span></button>').join('');
