@@ -150,12 +150,13 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
       </div>
     </div>
     <div id="split"></div>
-    <details class="org" id="pctBox"><summary style="min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer">Sửa tỉ lệ chia theo thứ hạng</summary>
-      <p class="note">Hạng 1 là người xếp đầu bảng. Tổng các tỉ lệ phải bằng 100%.</p>
-      <div class="pct" id="pctEd"></div>
+    <div class="card org" id="pctBox">
+      <h3 style="margin-top:0">Tỉ lệ chia <span class="note" id="pctN"></span></h3>
+      <p class="note" style="margin-top:0">Gõ % từ hạng 1 (đầu bảng) đến hạng cuối, cách nhau bằng dấu gạch. Tổng phải đúng 100%.</p>
+      <div class="row"><input type="text" id="pctIn" class="grow" inputmode="text" placeholder="VD 0-10-20-30-40" autocomplete="off"><button class="btn pri" id="pctApply">Áp dụng</button></div>
+      <label class="row note" style="margin-top:8px;cursor:pointer"><input type="checkbox" id="pctSave" checked style="width:20px;height:20px"> <span id="pctSaveLbl">Nhớ cho các buổi sau</span></label>
       <p class="err" id="pctErr"></p>
-      <button class="btn ghost" id="pctReset">Về mặc định</button>
-    </details>
+    </div>
   </section>
 
   <section id="v-thiet-lap" hidden>
@@ -220,7 +221,7 @@ const today=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+'
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 
 const st={db:null,local:false,can:true,roster:[],sessions:[],sel:ls.get('pbrr-sel'),scores:{},unsubScores:null,
-  pick:new Set(),courts:2,loaded:false,newTotal:null,edit:{sid:null,total:0}};
+  pick:new Set(),courts:2,loaded:false,pctCfg:{},newTotal:null,edit:{sid:null,total:0}};
 
 /* ---------- Kho dữ liệu trên máy (khi không có dữ liệu chung) ---------- */
 function localDB(){
@@ -423,6 +424,7 @@ function parseAmt(t){
 }
 // Mặc định: 4 người cuối bảng trả 10-20-30-40%, ai xếp trên nữa trả 0%
 function defPct(n){
+  const c=st.pctCfg[n];if(Array.isArray(c)&&c.length===n)return c;
   if(n>=4)return [...Array(n-4).fill(0),10,20,30,40];
   return {1:[100],2:[40,60],3:[20,30,50]}[n]||[];
 }
@@ -451,11 +453,10 @@ function renderMoney(){
   if(left)h+='<p class="note">Còn '+left+' trận chưa có tỉ số, thứ hạng và số tiền có thể còn thay đổi.</p>';
   h+='<p class="note">Làm tròn tới 1.000đ; phần lẻ cộng vào người trả nhiều nhất.</p>';
   $('#split').innerHTML=h;
-  const ed=$('#pctEd');
-  if(!ed.contains(document.activeElement)){
-    ed.innerHTML=rows.map((r,i)=>'<label>Hạng '+(i+1)+'<input type="text" inputmode="numeric" data-pi="'+i+'" value="'+(pct[i]||0)+'" aria-label="Tỉ lệ hạng '+(i+1)+' (%)"></label>').join('');
-    $('#pctErr').textContent='';
-  }
+  const n=rows.length;
+  $('#pctN').textContent=n?'('+n+' người)':'';
+  $('#pctSaveLbl').textContent='Nhớ tỉ lệ này cho các buổi '+n+' người sau';
+  if(document.activeElement!==$('#pctIn')){$('#pctIn').value=n?pct.join('-'):'';$('#pctErr').textContent=''}
 }
 
 /* ---------- Tab ---------- */
@@ -628,15 +629,22 @@ $('#addCost').addEventListener('click',addCost);
 $('#costAmt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();addCost()}});
 $('#costs').addEventListener('click',async e=>{const b=e.target.closest('[data-dc]');const s=cur();if(!b||!s)return;
   await write(()=>st.db.doc('sessions/'+s.id).update({costs:(s.costs||[]).filter(c=>c.id!==b.dataset.dc)}))});
-$('#pctEd').addEventListener('change',async()=>{
+async function applyPct(){
   const s=cur();if(!s)return;
-  const v=[...document.querySelectorAll('#pctEd input')].map(i=>Math.max(0,Math.min(100,parseFloat(i.value.replace(',','.'))||0)));
-  const sum=v.reduce((a,b)=>a+b,0);
-  $('#pctErr').textContent=sum===100?'':'Tổng đang là '+sum+'%, cần đúng 100%.';
-  await write(()=>st.db.doc('sessions/'+s.id).update({pct:{n:v.length,v}}));
-});
-$('#pctReset').addEventListener('click',async()=>{const s=cur();if(!s)return;document.activeElement.blur();
-  await write(()=>st.db.doc('sessions/'+s.id).update({pct:null}))});
+  const n=payers(s).length;
+  const v=$('#pctIn').value.split(/[-–,;\s\/]+/).filter(x=>x!=='').map(x=>parseFloat(x.replace('%','')));
+  const err=t=>{$('#pctErr').textContent=t};
+  if(!v.length||v.some(x=>!Number.isFinite(x)||x<0||x>100))return err('Chỉ gõ các số từ 0 đến 100, cách nhau bằng dấu gạch.');
+  if(v.length!==n)return err('Buổi này có '+n+' người nên cần '+n+' con số (đang có '+v.length+').');
+  const sum=Math.round(v.reduce((a,b)=>a+b,0)*100)/100;
+  if(sum!==100)return err('Tổng đang là '+sum+'%, cần đúng 100%.');
+  err('');$('#pctIn').blur();
+  await write(()=>st.db.doc('sessions/'+s.id).update({pct:{n,v}}));
+  if($('#pctSave').checked)await write(()=>st.db.doc('club/pct').set({byN:{...st.pctCfg,[n]:v}}));
+  toast('Đã áp dụng tỉ lệ '+v.join('-')+'.');
+}
+$('#pctApply').addEventListener('click',applyPct);
+$('#pctIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();applyPct()}});
 
 /* ---------- Kết nối dữ liệu ---------- */
 function selectSession(id){
@@ -652,6 +660,10 @@ function selectSession(id){
 function start(db,local){
   st.db=db;st.local=local;
   const timer=setTimeout(()=>{if(!st.loaded){st.loaded=true;renderAll();toast('Chưa tải được dữ liệu, đang thử lại…')}},10000);
+  db.doc('club/pct').onSnapshot(d=>{
+    const v=d.exists?d.data():null,o={};
+    if(v&&v.byN&&typeof v.byN==='object')for(const k in v.byN){const a=v.byN[k];if(Array.isArray(a)&&a.length===+k)o[k]=a.map(x=>+x||0)}
+    st.pctCfg=o;renderMoney()},()=>{});
   db.doc('club/roster').onSnapshot(d=>{
     const v=d.exists?d.data():null;
     st.roster=(v&&Array.isArray(v.players)?v.players:[]).filter(p=>p&&p.id&&p.name).map(p=>({id:String(p.id),name:String(p.name)}));

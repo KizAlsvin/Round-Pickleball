@@ -8,7 +8,7 @@
 - Đổi người hoặc số trận giữa buổi: "Xếp lại các lượt chưa đánh", giữ nguyên lượt đã có tỉ số
 - Nhập tỉ số, tự tính bảng xếp hạng cá nhân (thắng → hiệu số → điểm ghi được)
 - Người đến muộn / về sớm: bật tắt trong Thiết lập rồi xếp lại
-- Chia tiền theo thứ hạng: nhập tiền sân, nước, banh…; mặc định 4 người cuối bảng trả 10-20-30-40%, người xếp trên trả 0%; sửa được tỉ lệ
+- Chia tiền theo thứ hạng: nhập tiền sân, nước, banh…; mặc định 4 người cuối bảng trả 10-20-30-40%, người xếp trên trả 0%; tự gõ tỉ lệ kiểu "0-10-20-30-40", app nhớ theo số người cho các buổi sau
 - Sao chép lịch và bảng xếp hạng để gửi Zalo
 
 Toàn bộ ứng dụng nằm trong `index.html`. Khi chạy dạng Claude artifact, dữ liệu dùng chung
