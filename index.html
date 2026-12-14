@@ -129,6 +129,17 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 .sess .t{font-weight:700;display:block}
 .sess .m{font-size:14px;color:var(--mute)}
 .sess .bill{font-weight:800;white-space:nowrap}
+.collect{background:color-mix(in srgb,var(--ball) 35%,var(--bg));border-radius:12px;padding:10px 12px;margin:0 0 8px}
+.paybtn{width:44px;height:44px;border-radius:12px;border:2px solid var(--line);background:var(--bg);cursor:pointer}
+.paybtn[aria-pressed=true]{background:var(--court) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 10l4 4 8-8' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E") center/22px no-repeat;border-color:var(--court)}
+tr.isPaid td:nth-child(4){text-decoration:line-through;color:var(--mute)}
+.fun{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:6px 0 18px}
+.fun div{background:var(--card);border-radius:14px;padding:12px;border-top:4px solid var(--court)}
+.fun div.hot{border-top-color:#e5484d}
+.fun small{display:block;color:var(--mute);font-size:13px}
+.fun b{display:block;font-size:17px;line-height:1.25;margin:2px 0;overflow-wrap:anywhere}
+.fun span{font-size:14px}
+.owe{color:var(--warn);font-weight:800}
 .banner{background:color-mix(in srgb,var(--ball) 30%,var(--bg));border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:14px}
 @media(prefers-reduced-motion:no-preference){.court{transition:transform .15s}button.court:active{transform:scale(.985)}}
 </style>
@@ -152,7 +163,8 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 
   <section id="v-bxh" hidden>
     <div class="rhead"><h2>Bảng xếp hạng</h2><button class="btn" id="copyTable">Sao chép gửi Zalo</button></div>
-    <p class="note">Xếp theo số trận thắng, bằng nhau thì xét hiệu số điểm, rồi tổng điểm ghi được.</p>
+    <div class="seg org" id="rankSeg" style="margin-bottom:6px"><button data-rk="win">Số thắng</button><button data-rk="rate">Tỉ lệ thắng</button><button data-rk="diff">Hiệu số</button></div>
+    <p class="note" id="rankNote"></p>
     <div id="table"></div>
 
     <h2 style="margin-top:30px">Chia tiền</h2>
@@ -177,6 +189,8 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
   <section id="v-lich-su" hidden>
     <div class="rhead"><h2>Lịch sử</h2><select id="hMonth" aria-label="Lọc theo tháng" style="width:auto"></select></div>
     <div id="hStats" class="hstats"></div>
+    <h3>Thống kê vui</h3>
+    <div class="fun" id="hFun"></div>
     <div class="rhead"><h3>Tổng từng người</h3><button class="btn" id="copyHist">Sao chép gửi Zalo</button></div>
     <div id="hPeople"></div>
     <h3>Các buổi</h3>
@@ -348,12 +362,28 @@ function hintText(n,m,courts,fixed){
 function playCount(s){const c={};(s.rounds||[]).forEach(r=>r.matches.forEach(m=>[...m.a,...m.b].forEach(x=>c[x]=(c[x]||0)+1)));return c}
 
 /* ---------- Tính bảng xếp hạng ---------- */
+const RANK={
+  win:{label:'Số trận thắng',note:'Xếp theo số trận thắng, bằng nhau thì xét hiệu số điểm.',
+    k:t=>[t.w,t.pf-t.pa]},
+  rate:{label:'Tỉ lệ thắng',note:'Xếp theo tỉ lệ thắng (thắng / số trận), bằng nhau thì xét hiệu số điểm trung bình mỗi trận. Công bằng khi số trận mỗi người không đều.',
+    k:t=>[t.g?Math.round(t.w/t.g*1e4):0,t.g?Math.round((t.pf-t.pa)/t.g*100):0]},
+  diff:{label:'Hiệu số điểm',note:'Xếp theo hiệu số điểm (điểm ghi được trừ điểm bị ghi), bằng nhau thì xét số trận thắng.',
+    k:t=>[t.pf-t.pa,t.w]}
+};
+const rankOf=s=>RANK[s.rank]?s.rank:'win';
+// Xếp hạng; người bằng nhau cả 2 tiêu chí được chung hạng
+function rankList(L,mode){
+  const K=RANK[mode].k;L.forEach(t=>t.key=K(t));
+  L.sort((x,y)=>(y.key[0]-x.key[0])||(y.key[1]-x.key[1])||x.name.localeCompare(y.name,'vi'));
+  L.forEach((t,i)=>{const p=L[i-1];t.rank=p&&p.key[0]===t.key[0]&&p.key[1]===t.key[1]?p.rank:i+1});
+  return L;
+}
 function standings(s,S=st.scores){
   const T={};s.players.forEach(p=>T[p.id]={id:p.id,name:p.name,g:0,w:0,l:0,pf:0,pa:0});
   const up=(x,f,a,w)=>{const t=T[x];if(!t)return;t.g++;t.pf+=f;t.pa+=a;w?t.w++:t.l++};
   (s.rounds||[]).forEach(r=>r.matches.forEach((m,mi)=>{const sc=S[r.id+'_'+mi];if(!sc)return;
     const aw=sc.a>sc.b;m.a.forEach(x=>up(x,sc.a,sc.b,aw));m.b.forEach(x=>up(x,sc.b,sc.a,!aw))}));
-  return Object.values(T).sort((x,y)=>(y.w-x.w)||((y.pf-y.pa)-(x.pf-x.pa))||(y.pf-x.pf)||x.name.localeCompare(y.name,'vi'));
+  return rankList(Object.values(T),rankOf(s));
 }
 
 /* ---------- Hiển thị ---------- */
@@ -413,11 +443,14 @@ function renderRounds(){
 }
 function renderTable(){
   const s=cur(),el=$('#table');
-  if(!s){el.innerHTML='<p class="note">Chưa có buổi chơi.</p>';return}
+  if(!s){el.innerHTML='<p class="note">Chưa có buổi chơi.</p>';$('#rankNote').textContent='';return}
+  const mode=rankOf(s);
+  document.querySelectorAll('#rankSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.rk===mode));
+  $('#rankNote').textContent=(st.can?'':'Tiêu chí: '+RANK[mode].label+'. ')+RANK[mode].note+' Người bằng nhau được chung hạng.';
   const rows=standings(s);
-  el.innerHTML='<table><thead><tr><th>#</th><th>Người chơi</th><th>Trận</th><th>Thắng</th><th>Thua</th><th>+/-</th></tr></thead><tbody>'+
-    rows.map((t,i)=>{const d=t.pf-t.pa,wr=t.g?Math.round(t.w/t.g*100):0;
-      return '<tr class="'+(i<3&&t.g?'top':'')+'"><td><span>'+(i+1)+'</span></td><td><b>'+esc(t.name)+'</b><span class="wr" title="Tỉ lệ thắng '+wr+'%"><i style="width:'+wr+'%"></i></span></td><td>'+t.g+'</td><td>'+t.w+'</td><td>'+t.l+'</td><td>'+(d>0?'+':'')+d+'</td></tr>'}).join('')+'</tbody></table>';
+  el.innerHTML='<table><thead><tr><th>#</th><th>Người chơi</th><th>Trận</th><th>Thắng</th><th>'+(mode==='rate'?'Tỉ lệ':'Thua')+'</th><th>+/-</th></tr></thead><tbody>'+
+    rows.map(t=>{const d=t.pf-t.pa,wr=t.g?Math.round(t.w/t.g*100):0;
+      return '<tr class="'+(t.rank<=3&&t.g?'top':'')+'"><td><span>'+t.rank+'</span></td><td><b>'+esc(t.name)+'</b><span class="wr" title="Tỉ lệ thắng '+wr+'%"><i style="width:'+wr+'%"></i></span></td><td>'+t.g+'</td><td>'+t.w+'</td><td>'+(mode==='rate'?wr+'%':t.l)+'</td><td>'+(d>0?'+':'')+d+'</td></tr>'}).join('')+'</tbody></table>';
 }
 function renderSetup(){
   const s=cur();
@@ -466,12 +499,15 @@ function defPct(n){
   if(n>=4)return [...Array(n-4).fill(0),10,20,30,40];
   return {1:[100],2:[40,60],3:[20,30,50]}[n]||[];
 }
-function payers(s,S){const pc=playCount(s);return standings(s,S).filter(t=>pc[t.id])}
+function payers(s,S){const pc=playCount(s);return rankList(standings(s,S).filter(t=>pc[t.id]).map(t=>({...t})),rankOf(s))}
 function pctOf(s,n){return s.pct&&s.pct.n===n&&s.pct.v.length===n?s.pct.v:defPct(n)}
 function split(s,S){
   const P=payers(s,S),n=P.length,pct=pctOf(s,n),total=(s.costs||[]).reduce((a,c)=>a+c.amt,0);
   const sum=pct.reduce((a,b)=>a+b,0);
-  let rows=P.map((t,i)=>({...t,rank:i+1,p:pct[i]||0,pay:Math.round(total*(pct[i]||0)/100/1000)*1000}));
+  // Người chung hạng chia đều tổng % của các hạng đó
+  const share=P.map((t,i)=>{const g=P.map((u,j)=>u.rank===t.rank?j:-1).filter(j=>j>=0);return g.reduce((a,j)=>a+(pct[j]||0),0)/g.length});
+  const paid=s.paid||{};
+  let rows=P.map((t,i)=>({...t,p:Math.round(share[i]*10)/10,tie:P.filter(u=>u.rank===t.rank).length>1,pay:Math.round(total*share[i]/100/1000)*1000,paid:!!paid[t.id]}));
   if(sum===100&&rows.length){const diff=total-rows.reduce((a,r)=>a+r.pay,0);let j=rows.length-1;while(j>0&&!rows[j].p)j--;rows[j].pay+=diff}
   return {rows,total,sum,pct};
 }
@@ -485,11 +521,14 @@ function renderMoney(){
   const left=(s.rounds||[]).reduce((n,r)=>n+r.matches.filter((m,mi)=>!st.scores[r.id+'_'+mi]).length,0);
   let h='';
   if(sum!==100)h='<p class="err">Tổng tỉ lệ đang là '+sum+'%, cần đúng 100%. Sửa ở mục bên dưới.</p>';
-  h+='<table class="pay"><thead><tr><th>#</th><th>Người chơi</th><th>Tỉ lệ</th><th>Phải trả</th></tr></thead><tbody>'+
-    rows.map(r=>'<tr><td>'+r.rank+'</td><td><b>'+esc(r.name)+'</b></td><td>'+r.p+'%</td><td>'+(sum===100?fmt(r.pay):'–')+'</td></tr>').join('')+
-    '</tbody><tfoot><tr><td></td><td>Tổng</td><td>'+sum+'%</td><td>'+(sum===100?fmt(rows.reduce((a,r)=>a+r.pay,0)):'–')+'</td></tr></tfoot></table>';
+  const ok=sum===100,got=rows.filter(r=>r.paid).reduce((a,r)=>a+r.pay,0),due=rows.filter(r=>r.pay>0).length,dn=rows.filter(r=>r.pay>0&&r.paid).length;
+  if(ok&&total)h+='<p class="collect"><b>Đã thu '+fmt(got)+' / '+fmt(total)+'</b> · '+dn+'/'+due+' người đã trả</p>';
+  h+='<table class="pay"><thead><tr><th>#</th><th>Người chơi</th><th>Tỉ lệ</th><th>Phải trả</th><th>Đã trả</th></tr></thead><tbody>'+
+    rows.map(r=>'<tr class="'+(r.paid?'isPaid':'')+'"><td>'+r.rank+'</td><td><b>'+esc(r.name)+'</b>'+(r.tie?' <span class="note">(đồng hạng)</span>':'')+'</td><td>'+r.p+'%</td><td>'+(ok?fmt(r.pay):'–')+'</td><td>'+
+      (!ok||!r.pay?'':st.can?'<button class="paybtn" data-paid="'+esc(r.id)+'" aria-pressed="'+r.paid+'" aria-label="'+esc(r.name)+' đã trả"></button>':(r.paid?'✓':''))+'</td></tr>').join('')+
+    '</tbody><tfoot><tr><td></td><td>Tổng</td><td>'+sum+'%</td><td>'+(ok?fmt(rows.reduce((a,r)=>a+r.pay,0)):'–')+'</td><td></td></tr></tfoot></table>';
   if(left)h+='<p class="note">Còn '+left+' trận chưa có tỉ số, thứ hạng và số tiền có thể còn thay đổi.</p>';
-  h+='<p class="note">Làm tròn tới 1.000đ; phần lẻ cộng vào người trả nhiều nhất.</p>';
+  h+='<p class="note">Người đồng hạng chia đều tổng tỉ lệ của các hạng đó. Làm tròn tới 1.000đ; phần lẻ cộng vào người trả nhiều nhất.</p>';
   $('#split').innerHTML=h;
   const n=rows.length;
   $('#pctN').textContent=n?'('+n+' người)':'';
@@ -521,36 +560,53 @@ function renderHistory(){
   if(H.month!=='all'&&!months.includes(H.month))H.month='all';
   $('#hMonth').innerHTML='<option value="all">Tất cả</option>'+months.map(k=>'<option value="'+k+'"'+(k===H.month?' selected':'')+'>'+monthName(k)+'</option>').join('');
   const list=st.sessions.filter(s=>H.month==='all'||monthOf(s.createdAt)===H.month);
-  const P={},roster={};st.roster.forEach(p=>roster[p.id]=p.name);
-  let bill=0,matches=0,pend=0;
+  const P={},roster={},PR={};st.roster.forEach(p=>roster[p.id]=p.name);
+  let bill=0,pend=0,owed=0;
   const info=list.map(s=>{
     const S=H.scores[s.id];
     if(!S){pend++;return {s,ready:false}}
     const pc=playCount(s),{rows,total,sum}=split(s,S);
     bill+=total;
-    let done=0;(s.rounds||[]).forEach(r=>r.matches.forEach((m,mi)=>{if(S[r.id+'_'+mi])done++}));matches+=done;
+    const nmOf=id=>roster[id]||(s.players.find(p=>p.id===id)||{}).name||'?';
+    let done=0;(s.rounds||[]).forEach(r=>r.matches.forEach((m,mi)=>{const sc=S[r.id+'_'+mi];if(!sc)return;done++;
+      [['a',sc.a>sc.b],['b',sc.b>sc.a]].forEach(([t,w])=>{const k=[...m[t]].sort().join('|');const o=PR[k]=PR[k]||{ids:[...m[t]].sort(),g:0,w:0};o.g++;if(w)o.w++})}));
     const st_=standings(s,S);
-    st_.forEach(t=>{if(!pc[t.id])return;const o=P[t.id]=P[t.id]||{name:roster[t.id]||t.name,ss:0,g:0,w:0,pay:0};o.ss++;o.g+=t.g;o.w+=t.w});
-    if(sum===100)rows.forEach(r=>{if(P[r.id])P[r.id].pay+=r.pay});
-    return {s,ready:true,total,done,all:countM(s.rounds),top:st_.find(t=>pc[t.id]&&t.g),ok:sum===100};
+    st_.forEach(t=>{if(!pc[t.id])return;const o=P[t.id]=P[t.id]||{name:nmOf(t.id),ss:0,g:0,w:0,l:0,pay:0,owe:0};o.ss++;o.g+=t.g;o.w+=t.w;o.l+=t.l});
+    let unpaid=0;
+    if(sum===100)rows.forEach(r=>{if(!P[r.id])return;P[r.id].pay+=r.pay;if(!r.paid){P[r.id].owe+=r.pay;unpaid+=r.pay}});
+    owed+=unpaid;
+    return {s,ready:true,total,unpaid,done,all:countM(s.rounds),top:st_.find(t=>pc[t.id]&&t.g),ok:sum===100};
   });
-  $('#hStats').innerHTML='<div><b>'+list.length+'</b><span>buổi</span></div><div><b>'+matches+'</b><span>trận có kết quả</span></div><div><b>'+short(bill)+'</b><span>tổng chi</span></div>';
+  $('#hStats').innerHTML='<div><b>'+list.length+'</b><span>buổi</span></div><div><b>'+short(bill)+'</b><span>tổng chi</span></div><div><b>'+short(owed)+'</b><span>còn phải thu</span></div>';
   if(pend&&!H.busy&&list.some(x=>!H.tried.has(x.id)&&x.id!==st.sel))setTimeout(()=>loadHistory(false));
-  const people=Object.entries(P).map(([id,o])=>({id,...o})).sort((a,b)=>(b.pay-a.pay)||(b.ss-a.ss)||a.name.localeCompare(b.name,'vi'));
+  const people=Object.entries(P).map(([id,o])=>({id,...o})).sort((a,b)=>(b.owe-a.owe)||(b.pay-a.pay)||a.name.localeCompare(b.name,'vi'));
+  // Thống kê vui: lấy (những) người cao nhất theo một chỉ số
+  const best=(arr,f)=>{const v=Math.max(...arr.map(f));return v>0?{v,names:arr.filter(x=>f(x)===v).map(x=>x.name)}:null};
+  const pairs=Object.values(PR).filter(o=>o.g>=2).map(o=>({...o,name:o.ids.map(id=>roster[id]||(P[id]||{}).name||'?').join(' + '),rate:o.w/o.g}));
+  const rated=people.filter(o=>o.g>=3);
+  const F=[
+    ['hot','Đóng tiền nhiều nhất',best(people,o=>o.pay),x=>fmt(x.v)],
+    ['hot','Thua nhiều nhất',best(people,o=>o.l),x=>x.v+' trận thua'],
+    ['','Thắng nhiều nhất',best(people,o=>o.w),x=>x.v+' trận thắng'],
+    ['','Tỉ lệ thắng cao nhất',best(rated,o=>Math.round(o.w/o.g*100)),x=>x.v+'% (từ 3 trận)'],
+    ['','Cặp đôi ăn ý nhất',(()=>{const b=best(pairs,o=>Math.round(o.rate*1000));if(!b)return null;const p=pairs.find(o=>o.name===b.names[0]);return {...b,names:b.names.slice(0,2),txt:p.w+'/'+p.g+' trận thắng cùng nhau'}})(),x=>x.txt],
+    ['','Chăm đi nhất',best(people,o=>o.ss),x=>x.v+' buổi']
+  ].filter(f=>f[2]&&!(f[2].names.length>1&&f[2].names.length===people.length));
+  $('#hFun').innerHTML=F.length?F.map(([c,t,b,fmtv])=>'<div class="'+c+'"><small>'+t+'</small><b>'+b.names.map(esc).join(', ')+'</b><span>'+esc(fmtv(b))+'</span></div>').join(''):'<p class="note">Chưa đủ dữ liệu.</p>';
   $('#hPeople').innerHTML=(pend?'<p class="note">Đang tải thêm '+pend+' buổi…</p>':'')+(people.length?
-    '<table class="hist"><thead><tr><th>#</th><th>Người chơi</th><th>Buổi</th><th>Trận</th><th>Thắng</th><th>Tổng tiền</th></tr></thead><tbody>'+
-    people.map((o,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(o.name)+'</b></td><td>'+o.ss+'</td><td>'+o.g+'</td><td>'+o.w+'</td><td>'+fmt(o.pay)+'</td></tr>').join('')+'</tbody></table>'
+    '<table class="hist"><thead><tr><th>#</th><th>Người chơi</th><th>Thắng–thua</th><th>Tổng tiền</th><th>Còn nợ</th></tr></thead><tbody>'+
+    people.map((o,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(o.name)+'</b><br><span class="note">'+o.ss+' buổi · '+o.g+' trận</span></td><td>'+o.w+'–'+o.l+'</td><td>'+fmt(o.pay)+'</td><td'+(o.owe?' class="owe"':'')+'>'+(o.owe?fmt(o.owe):'0')+'</td></tr>').join('')+'</tbody></table>'
     :'<p class="note">Chưa có dữ liệu.</p>');
   H.people=people;
   $('#hSessions').innerHTML=info.length?info.map(x=>{const s=x.s;
-    const meta=(s.ended?'':'Đang diễn ra · ')+s.players.length+' người · '+(x.ready?x.done+'/'+x.all+' trận':'…')+(x.top?' · Nhất: '+esc(x.top.name):'')+(x.ready&&x.total&&!x.ok?' · tỉ lệ chưa đủ 100%':'');
+    const meta=(s.ended?'':'Đang diễn ra · ')+s.players.length+' người · '+(x.ready?x.done+'/'+x.all+' trận':'…')+(x.top?' · Nhất: '+esc(x.top.name):'')+(x.ready&&x.total&&!x.ok?' · tỉ lệ chưa đủ 100%':'')+(x.ready&&x.ok&&x.total?(x.unpaid?' · còn thu '+fmt(x.unpaid):' · đã thu đủ'):'');
     return '<div class="sess"><button class="open" data-open="'+esc(s.id)+'"><span class="t">'+esc(s.name)+'</span><span class="m">'+meta+'</span></button><span class="bill">'+(x.ready?fmt(x.total):'')+'</span>'+
       (st.can?'<button class="btn ghost danger" data-dels="'+esc(s.id)+'" aria-label="Xoá buổi '+esc(s.name)+'">Xoá</button>':'')+'</div>'}).join('')
     :'<p class="note">Chưa có buổi nào.</p>';
 }
 function histText(){
   const lbl=H.month==='all'?'Tất cả các buổi':monthName(H.month);
-  return 'Tổng kết pickleball – '+lbl+'\n'+(H.people||[]).map((o,i)=>(i+1)+'. '+o.name+': '+o.ss+' buổi, '+o.g+' trận, '+o.w+' thắng, '+fmt(o.pay)).join('\n');
+  return 'Tổng kết pickleball – '+lbl+'\n'+(H.people||[]).map((o,i)=>(i+1)+'. '+o.name+': '+o.ss+' buổi, '+o.w+' thắng '+o.l+' thua, tổng '+fmt(o.pay)+(o.owe?', còn nợ '+fmt(o.owe):', đã trả đủ')).join('\n');
 }
 
 /* ---------- Tab ---------- */
@@ -624,8 +680,8 @@ function scheduleText(){
 function tableText(){
   const s=cur();if(!s)return '';
   const {rows,total,sum}=split(s),pay={};rows.forEach(r=>pay[r.id]=r);
-  let t=s.name+' – Bảng xếp hạng\n'+standings(s).map((t,i)=>{const d=t.pf-t.pa;return (i+1)+'. '+t.name+': '+t.w+' thắng, '+t.l+' thua ('+(d>0?'+':'')+d+')'}).join('\n');
-  if(total&&sum===100)t+='\n\nChia tiền (tổng '+fmt(total)+': '+(s.costs||[]).map(c=>c.name+' '+fmt(c.amt)).join(', ')+')\n'+rows.map(r=>r.rank+'. '+r.name+' ('+r.p+'%): '+fmt(r.pay)).join('\n');
+  let t=s.name+' – Bảng xếp hạng\n'+standings(s).map((t,i)=>{const d=t.pf-t.pa;return t.rank+'. '+t.name+': '+t.w+' thắng, '+t.l+' thua ('+(d>0?'+':'')+d+')'}).join('\n');
+  if(total&&sum===100)t+='\n\nChia tiền (tổng '+fmt(total)+': '+(s.costs||[]).map(c=>c.name+' '+fmt(c.amt)).join(', ')+')\n'+rows.map(r=>r.rank+'. '+r.name+' ('+r.p+'%): '+fmt(r.pay)+(r.paid?' – đã trả':'')).join('\n');
   return t;
 }
 
@@ -705,7 +761,7 @@ $('#createSess').addEventListener('click',async()=>{
   const s={id:uid(),name:$('#newName').value.trim().slice(0,60)||'Buổi '+today(),createdAt:Date.now(),courts:st.courts,target:11,
     players:ps.map(p=>({id:p.id,name:p.name,active:true})),rounds:[]};
   const total=st.newTotal??ps.length;
-  s.pct={n:ps.length,v:defPct(ps.length)};
+  s.pct={n:ps.length,v:defPct(ps.length)};s.rank=(st.sessions[0]||{}).rank||'win';
   s.rounds=plan(s,[],total);s.total=countM(s.rounds);
   $('#createSess').disabled=true;
   const ok=await write(()=>st.db.doc('sessions/'+s.id).set(s));
@@ -755,6 +811,11 @@ async function applyPct(){
   toast('Đã áp dụng tỉ lệ '+v.join('-')+'.');
 }
 $('#pctApply').addEventListener('click',applyPct);
+$('#rankSeg').addEventListener('click',async e=>{const b=e.target.closest('[data-rk]');const s=cur();if(!b||!s||rankOf(s)===b.dataset.rk)return;
+  await write(()=>st.db.doc('sessions/'+s.id).update({rank:b.dataset.rk}))});
+$('#split').addEventListener('click',async e=>{const b=e.target.closest('[data-paid]');const s=cur();if(!b||!s)return;
+  const id=b.dataset.paid,v=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',v);
+  await write(()=>st.db.doc('sessions/'+s.id).update({paid:{...(s.paid||{}),[id]:v}}))});
 $('#hMonth').addEventListener('change',e=>{H.month=e.target.value;renderHistory()});
 $('#copyHist').addEventListener('click',()=>copy(histText()));
 $('#hSessions').addEventListener('click',async e=>{
@@ -794,7 +855,8 @@ function start(db,local){
   db.collection('sessions').orderBy('createdAt','desc').limit(300).onSnapshot(q=>{
     st.sessions=q.docs.map(d=>{const v=d.data()||{};return {id:d.id,name:String(v.name||'Buổi chơi'),createdAt:v.createdAt||0,courts:+v.courts||1,target:+v.target||11,
       players:Array.isArray(v.players)?v.players.map(p=>({id:String(p.id),name:String(p.name),active:!!p.active})):[],
-      ended:!!v.ended,endedAt:+v.endedAt||0,
+      ended:!!v.ended,endedAt:+v.endedAt||0,rank:RANK[v.rank]?v.rank:'win',
+      paid:v.paid&&typeof v.paid==='object'?Object.fromEntries(Object.entries(v.paid).map(([k,x])=>[String(k),!!x])):{},
       costs:Array.isArray(v.costs)?v.costs.filter(c=>c&&Number.isFinite(+c.amt)).map(c=>({id:String(c.id),name:String(c.name||'Chi phí'),amt:Math.max(0,Math.round(+c.amt))})):[],
       pct:v.pct&&Array.isArray(v.pct.v)?{n:+v.pct.n,v:v.pct.v.map(x=>+x||0)}:null,
       rounds:Array.isArray(v.rounds)?v.rounds.filter(r=>r&&Array.isArray(r.matches)).map(r=>({id:String(r.id),sit:Array.isArray(r.sit)?r.sit.map(String):[],matches:r.matches.map(m=>({c:+m.c,a:m.a.map(String),b:m.b.map(String)}))})):[]}}).map(x=>({...x,total:Math.max(1,+(q.docs.find(d=>d.id===x.id).data()||{}).total||countM(x.rounds))}));
