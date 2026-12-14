@@ -4,7 +4,7 @@
 
 - 4–12 người, 1–3 sân, đánh đôi, 11 chạm là thắng
 - Mỗi lượt ghép đồng đội mới, hạn chế gặp lại đối thủ, chia đều lượt nghỉ
-- Chọn tổng số trận cả buổi, app xếp sẵn toàn bộ các lượt và chia đều số trận cho mọi người
+- Chọn tổng số trận cả buổi hoặc số trận tối đa mỗi người (hai ô tự tính theo nhau), app xếp sẵn toàn bộ các lượt và chia đều số trận cho mọi người
 - Đổi người hoặc số trận giữa buổi: "Xếp lại các lượt chưa đánh", giữ nguyên lượt đã có tỉ số
 - Nhập tỉ số; bảng xếp hạng chọn tiêu chí: số trận thắng, tỉ lệ thắng hoặc hiệu số; người bằng nhau chung hạng
 - Người đến muộn / về sớm: bật tắt trong Thiết lập rồi xếp lại
@@ -13,7 +13,7 @@
 - Nút "Kết thúc" để chốt buổi, rồi "Tạo buổi mới" với sẵn danh sách người và số sân của buổi trước; có thể mở lại buổi đã kết thúc
 - Chia tiền: người đồng hạng chia đều tổng % các hạng đó; tick "đã trả" từng người, lịch sử hiện ai còn nợ
 - Thống kê vui: đóng tiền nhiều nhất, thua nhiều nhất, thắng nhiều nhất, tỉ lệ thắng cao nhất, cặp đôi ăn ý nhất
-- Tạo ảnh bảng kết quả (xếp hạng + chia tiền) để lưu và gửi Zalo
+- Tạo ảnh bảng kết quả từng buổi và ảnh tổng kết tháng để lưu và gửi Zalo
 - Sao chép lịch và bảng xếp hạng để gửi Zalo
 
 Toàn bộ ứng dụng nằm trong `index.html`. Khi chạy dạng Claude artifact, dữ liệu dùng chung

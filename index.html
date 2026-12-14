@@ -101,7 +101,12 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 .step button{width:52px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:22px;font-weight:800}
 .step output{min-width:64px;text-align:center;font-size:30px;font-weight:800}
 .hint{background:var(--bg);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:15px}
-.hint b{color:var(--court)}
+.hint b{color:light-dark(var(--court),#9cc3ff)}
+.steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.steps h3{font-size:15px;margin:16px 0 8px}
+.steps .step{gap:4px}
+.steps .step button{width:44px;flex:none}
+.steps .step output{min-width:0;flex:1;font-size:28px}
 .now{background:var(--ball);color:var(--ballink);font-size:13px;font-weight:700;padding:2px 10px;border-radius:99px;vertical-align:middle;margin-left:6px}
 .bignew{display:block;width:100%;min-height:64px;margin:0 0 16px;border:0;border-radius:16px;background:var(--ball);color:var(--ballink);font-size:20px;font-weight:800;box-shadow:0 3px 0 #a9bf1f}
 .ended{background:var(--deep);color:#fff;border-radius:14px;padding:16px;margin:0 0 18px}
@@ -193,7 +198,7 @@ tr.isPaid td:nth-child(4){text-decoration:line-through;color:var(--mute)}
     <div id="hStats" class="hstats"></div>
     <h3>Thống kê vui</h3>
     <div class="fun" id="hFun"></div>
-    <div class="rhead"><h3>Tổng từng người</h3><button class="btn" id="copyHist">Sao chép gửi Zalo</button></div>
+    <div class="rhead"><h3>Tổng từng người</h3><div class="row"><button class="btn pri" id="histImg">Tạo ảnh</button><button class="btn" id="copyHist">Sao chép</button></div></div>
     <div id="hPeople"></div>
     <h3>Các buổi</h3>
     <div id="hSessions"></div>
@@ -211,8 +216,12 @@ tr.isPaid td:nth-child(4){text-decoration:line-through;color:var(--mute)}
       <p class="note">Bỏ chọn người về sớm, chọn người đến muộn, đổi số trận, rồi bấm “Xếp lại”. Các lượt đã có tỉ số được giữ nguyên.</p>
       <div class="picks" id="curPlayers"></div>
       <div class="row"><input type="text" id="guestName" class="grow" placeholder="Thêm người vào buổi này" autocomplete="off"><button class="btn" id="addGuest">Thêm</button></div>
-      <h3>Tổng số trận cả buổi</h3>
-      <div class="step" id="curStep"><button data-s="-" aria-label="Bớt 1 trận">−</button><output id="curTotal"></output><button data-s="+" aria-label="Thêm 1 trận">+</button></div>
+      <div class="steps">
+        <div><h3>Tổng số trận</h3>
+        <div class="step" id="curStep"><button data-s="-" aria-label="Bớt 1 trận">−</button><output id="curTotal"></output><button data-s="+" aria-label="Thêm 1 trận">+</button></div></div>
+        <div><h3>Tối đa mỗi người</h3>
+        <div class="step" id="curMaxStep"><button data-s="-" aria-label="Bớt 1 trận mỗi người">−</button><output id="curMax"></output><button data-s="+" aria-label="Thêm 1 trận mỗi người">+</button></div></div>
+      </div>
       <div class="hint" id="curHint"></div>
       <button class="btn dark" id="regen" style="width:100%">Xếp lại các lượt chưa đánh</button>
     </div>
@@ -227,8 +236,12 @@ tr.isPaid td:nth-child(4){text-decoration:line-through;color:var(--mute)}
       <div class="row"><button class="btn ghost" id="pickAll">Chọn hết</button><button class="btn ghost" id="pickNone">Bỏ hết</button></div>
       <div class="picks" id="picks"></div>
       <div class="row"><input type="text" id="memName" class="grow" placeholder="Tên thành viên mới" autocomplete="off"><button class="btn" id="addMem">Thêm</button></div>
-      <h3>Tổng số trận cả buổi</h3>
-      <div class="step" id="newStep"><button data-s="-" aria-label="Bớt 1 trận">−</button><output id="newTotal"></output><button data-s="+" aria-label="Thêm 1 trận">+</button></div>
+      <div class="steps">
+        <div><h3>Tổng số trận</h3>
+        <div class="step" id="newStep"><button data-s="-" aria-label="Bớt 1 trận">−</button><output id="newTotal"></output><button data-s="+" aria-label="Thêm 1 trận">+</button></div></div>
+        <div><h3>Tối đa mỗi người</h3>
+        <div class="step" id="newMaxStep"><button data-s="-" aria-label="Bớt 1 trận mỗi người">−</button><output id="newMax"></output><button data-s="+" aria-label="Thêm 1 trận mỗi người">+</button></div></div>
+      </div>
       <div class="hint" id="newHint"></div>
       <p class="err" id="newErr"></p>
       <button class="btn pri" id="createSess" style="width:100%">Tạo buổi và xếp toàn bộ lịch</button>
@@ -464,11 +477,11 @@ function renderSetup(){
   $('#picks').innerHTML=st.roster.length?st.roster.map(p=>'<button class="pick" data-pick="'+esc(p.id)+'" aria-pressed="'+st.pick.has(p.id)+'"><span>'+esc(p.name)+'</span></button>').join(''):'<p class="note">Chưa có thành viên. Gõ tên bên dưới để thêm.</p>';
   $('#pickCount').textContent='('+st.pick.size+' người)';
   const nt=st.newTotal??Math.max(1,st.pick.size);
-  $('#newTotal').textContent=nt;$('#newHint').innerHTML=hintText(st.pick.size,nt,st.courts,st.newTotal!=null);
+  $('#newTotal').textContent=nt;$('#newMax').textContent=st.pick.size>=4?maxOf(st.pick.size,nt):'–';$('#newHint').innerHTML=hintText(st.pick.size,nt,st.courts,st.newTotal!=null);
   if(s){
     if(st.edit.sid!==s.id)st.edit={sid:s.id,total:s.total};
     const na=s.players.filter(p=>p.active).length;
-    $('#curTotal').textContent=st.edit.total;
+    $('#curTotal').textContent=st.edit.total;$('#curMax').textContent=na>=4?maxOf(na,st.edit.total):'–';
     const kept=keptRounds(s),kd=countM(kept);
     $('#curHint').innerHTML=(kept.length?'Giữ '+kept.length+' lượt đã có tỉ số ('+kd+' trận). Xếp lại '+Math.max(0,st.edit.total-kd)+' trận còn lại cho '+na+' người đang chơi.':hintText(na,st.edit.total,s.courts,true));
   }
@@ -594,6 +607,7 @@ function renderHistory(){
     ['','Cặp đôi ăn ý nhất',(()=>{const b=best(pairs,o=>Math.round(o.rate*1000));if(!b)return null;const p=pairs.find(o=>o.name===b.names[0]);return {...b,names:b.names.slice(0,2),txt:p.w+'/'+p.g+' trận thắng cùng nhau'}})(),x=>x.txt],
     ['','Chăm đi nhất',best(people,o=>o.ss),x=>x.v+' buổi']
   ].filter(f=>f[2]&&!(f[2].names.length>1&&f[2].names.length===people.length));
+  H.fun=F.map(([c,t,b,f])=>({hot:!!c,t,names:b.names.join(', '),v:f(b)}));H.sum={n:list.length,bill,owed};
   $('#hFun').innerHTML=F.length?F.map(([c,t,b,fmtv])=>'<div class="'+c+'"><small>'+t+'</small><b>'+b.names.map(esc).join(', ')+'</b><span>'+esc(fmtv(b))+'</span></div>').join(''):'<p class="note">Chưa đủ dữ liệu.</p>';
   $('#hPeople').innerHTML=(pend?'<p class="note">Đang tải thêm '+pend+' buổi…</p>':'')+(people.length?
     '<table class="hist"><thead><tr><th>#</th><th>Người chơi</th><th>Thắng–thua</th><th>Tổng tiền</th><th>Còn nợ</th></tr></thead><tbody>'+
@@ -730,13 +744,13 @@ async function resultImage(s){
   if(left){font(500,24);g.fillStyle='#b42318';g.fillText('Còn '+left+' trận chưa có tỉ số, kết quả chưa chốt.',56,y+10)}
   return c;
 }
-async function showImage(){
-  const s=cur();if(!s)return;
-  const c=await resultImage(s),url=c.toDataURL('image/png');
+const slug=t=>t.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^\w-]+/g,'-').replace(/-+/g,'-').toLowerCase();
+async function showImage(){const s=cur();if(!s)return;showCanvas(await resultImage(s),'ket-qua-'+slug(s.name)+'.png','Ảnh kết quả')}
+async function showCanvas(c,name,title){
+  const url=c.toDataURL('image/png');
   const blob=await new Promise(r=>c.toBlob(r,'image/png'));
-  const name=('ket-qua-'+s.name).normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^\w-]+/g,'-').replace(/-+/g,'-').toLowerCase()+'.png';
   const dl=window.claude&&window.claude.use?await window.claude.use('downloads').catch(()=>null):null;
-  body.innerHTML='<b>Ảnh kết quả</b><p class="note" style="margin:4px 0 0">Nhấn giữ vào ảnh để lưu hoặc chia sẻ sang Zalo.</p><div class="imgwrap"><img alt="Ảnh bảng kết quả"></div>'+
+  body.innerHTML='<b>'+esc(title)+'</b><p class="note" style="margin:4px 0 0">Nhấn giữ vào ảnh để lưu hoặc chia sẻ sang Zalo.</p><div class="imgwrap"><img alt="'+esc(title)+'"></div>'+
     '<div class="row">'+(dl?'<button class="btn pri" data-x="save">Lưu ảnh</button>':'')+'<button class="btn" data-x="copy">Sao chép ảnh</button><span class="grow"></span><button class="btn" data-x="0">Đóng</button></div><p class="note" id="imgMsg"></p>';
   body.querySelector('img').src=url;
   body.onclick=async e=>{const x=e.target.closest('[data-x]');if(!x)return;const msg=$('#imgMsg');
@@ -745,6 +759,38 @@ async function showImage(){
     if(x.dataset.x==='copy'){try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);msg.textContent='Đã sao chép ảnh. Mở Zalo và dán vào nhóm.'}catch{msg.textContent='Máy này không cho sao chép ảnh. Hãy nhấn giữ vào ảnh để lưu.'}}
   };
   dlg.onclose=null;if(!dlg.open)dlg.showModal();
+}
+async function monthImage(){
+  try{await Promise.all(['500','700','800'].map(w=>document.fonts.load(w+' 36px "Be Vietnam Pro"')))}catch{}
+  const P=H.people||[],FN=H.fun||[],S=H.sum||{n:0,bill:0,owed:0},label=H.month==='all'?'Tất cả các buổi':monthName(H.month);
+  const W=1080,RH=88,funRows=Math.ceil(FN.length/2),FT=270,FH=150,TT=FT+funRows*(FH+16)+90;
+  const Ht=TT+P.length*RH+70;
+  const c=document.createElement('canvas');c.width=W;c.height=Ht;const g=c.getContext('2d');
+  const font=(w,px)=>g.font=w+' '+px+'px "Be Vietnam Pro",system-ui,sans-serif';
+  const fit=(t,max)=>{t=String(t);if(g.measureText(t).width<=max)return t;while(t.length>1&&g.measureText(t+'…').width>max)t=t.slice(0,-1);return t+'…'};
+  g.fillStyle='#fff';g.fillRect(0,0,W,Ht);g.fillStyle='#0f2f55';g.fillRect(0,0,W,230);
+  g.fillStyle='#d9f23a';g.beginPath();g.arc(W-120,115,78,0,7);g.fill();
+  g.fillStyle='rgba(15,47,85,.45)';[[-30,-30],[20,-38],[-38,15],[10,10],[40,30],[-10,45],[45,-8]].forEach(([x,y])=>{g.beginPath();g.arc(W-120+x,115+y,8,0,7);g.fill()});
+  g.fillStyle='#fff';font(800,54);g.fillText('Tổng kết Pickleball',56,100);
+  g.fillStyle='#d9f23a';font(700,34);g.fillText(label,56,150);
+  g.fillStyle='#c9d8ec';font(500,28);g.fillText(S.n+' buổi · tổng chi '+fmt(S.bill)+(S.owed?' · còn thu '+fmt(S.owed):' · đã thu đủ'),56,196);
+  FN.forEach((f,i)=>{const x=28+(i%2)*((W-56)/2+0),w=(W-56)/2-8,y=FT+Math.floor(i/2)*(FH+16),xx=i%2?x+16:x;
+    g.fillStyle='#f3f6fa';g.fillRect(xx,y,w,FH);g.fillStyle=f.hot?'#e5484d':'#2463a8';g.fillRect(xx,y,w,8);
+    g.fillStyle='#5a6b80';font(500,24);g.fillText(f.t,xx+22,y+48);
+    g.fillStyle='#0f1c2e';font(800,32);g.fillText(fit(f.names,w-44),xx+22,y+92);
+    g.fillStyle='#0f1c2e';font(500,24);g.fillText(fit(f.v,w-44),xx+22,y+128)});
+  const X={rank:70,name:120,tb:640,pay:840,owe:1030};
+  g.fillStyle='#5a6b80';font(600,24);g.fillText('Người chơi',X.name,TT-22);g.textAlign='right';
+  g.fillText('T–B',X.tb,TT-22);g.fillText('Tổng tiền',X.pay,TT-22);g.fillText('Còn nợ',X.owe,TT-22);g.textAlign='left';
+  P.forEach((o,i)=>{const y=TT+i*RH,mid=y+RH/2+10;
+    if(i%2===0){g.fillStyle='#f3f6fa';g.fillRect(28,y,W-56,RH)}
+    g.fillStyle='#0f1c2e';font(800,28);g.textAlign='center';g.fillText(String(i+1),X.rank,mid);g.textAlign='left';
+    font(700,32);g.fillText(fit(o.name,X.tb-X.name-110),X.name,mid-8);
+    g.fillStyle='#5a6b80';font(500,20);g.fillText(o.ss+' buổi · '+o.g+' trận',X.name,mid+22);
+    g.textAlign='right';g.fillStyle='#0f1c2e';font(600,30);g.fillText(o.w+'–'+o.l,X.tb,mid);
+    font(700,30);g.fillText(fmt(o.pay),X.pay,mid);
+    g.fillStyle=o.owe?'#b42318':o.pay?'#1c7c3a':'#5a6b80';font(800,30);g.fillText(o.owe?fmt(o.owe):o.pay?'Đủ':'–',X.owe,mid);g.textAlign='left'});
+  return c;
 }
 
 /* ---------- Văn bản để gửi ---------- */
@@ -797,10 +843,15 @@ $('#regen').addEventListener('click',async()=>{
   if(await write(()=>st.db.doc('sessions/'+s.id).update({rounds,total:countM(rounds)}))){st.edit.sid=null;st.scrolled=false;location.hash='#luot'}
   $('#regen').disabled=false;
 });
+const maxOf=(n,m)=>Math.ceil(4*m/n);
+const totalFor=(n,k)=>Math.max(1,Math.floor(n*k/4));
 function stepper(sel,get,set){$(sel).addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;
   set(Math.max(1,Math.min(60,get()+(b.dataset.s==='+'?1:-1))));renderSetup()})}
 stepper('#newStep',()=>st.newTotal??Math.max(1,st.pick.size),v=>st.newTotal=v);
 stepper('#curStep',()=>st.edit.total,v=>st.edit.total=v);
+const nNew=()=>st.pick.size,nCur=()=>{const s=cur();return s?s.players.filter(p=>p.active).length:0};
+stepper('#newMaxStep',()=>nNew()>=4?maxOf(nNew(),st.newTotal??Math.max(1,nNew())):1,k=>{if(nNew()>=4)st.newTotal=totalFor(nNew(),k)});
+stepper('#curMaxStep',()=>nCur()>=4?maxOf(nCur(),st.edit.total):1,k=>{if(nCur()>=4)st.edit.total=totalFor(nCur(),k)});
 $('#endSess').addEventListener('click',async()=>{
   const s=cur();if(!s)return;
   const left=(s.rounds||[]).reduce((n,r)=>n+r.matches.filter((m,mi)=>!st.scores[r.id+'_'+mi]).length,0);
@@ -905,6 +956,8 @@ $('#split').addEventListener('click',async e=>{const b=e.target.closest('[data-p
   await write(()=>st.db.doc('sessions/'+s.id).update({paid:{...(s.paid||{}),[id]:v}}))});
 $('#hMonth').addEventListener('change',e=>{H.month=e.target.value;renderHistory()});
 $('#copyHist').addEventListener('click',()=>copy(histText()));
+$('#histImg').addEventListener('click',async()=>{if(!(H.people||[]).length){toast('Chưa có dữ liệu để tạo ảnh.');return}
+  showCanvas(await monthImage(),'tong-ket-'+(H.month==='all'?'tat-ca':H.month)+'.png','Ảnh tổng kết '+(H.month==='all'?'tất cả các buổi':monthName(H.month).toLowerCase()))});
 $('#hSessions').addEventListener('click',async e=>{
   const o=e.target.closest('[data-open]');if(o){selectSession(o.dataset.open);location.hash='#bxh';scrollTo({top:0});return}
   const d=e.target.closest('[data-dels]');if(!d)return;
