@@ -1,1 +1,13 @@
-# thu-nghiem
+# Round robin Pickleball
+
+Ứng dụng web (dùng trên điện thoại) xếp lịch round robin xoay vòng đồng đội cho CLB pickleball.
+
+- 4–12 người, 1–3 sân, đánh đôi, 11 chạm là thắng
+- Mỗi lượt ghép đồng đội mới, hạn chế gặp lại đối thủ, chia đều lượt nghỉ
+- Nhập tỉ số, tự tính bảng xếp hạng cá nhân (thắng → hiệu số → điểm ghi được)
+- Người đến muộn / về sớm: bật tắt trong Thiết lập, áp dụng từ lượt sau
+- Sao chép lịch và bảng xếp hạng để gửi Zalo
+
+Toàn bộ ứng dụng nằm trong `index.html`. Khi chạy dạng Claude artifact, dữ liệu dùng chung
+qua capability `db` (chỉ chủ sở hữu và Editor được ghi, người xem chỉ đọc). Mở file trực tiếp
+thì dữ liệu chỉ lưu trên máy đó.
