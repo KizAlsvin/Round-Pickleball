@@ -80,8 +80,6 @@ tr.top td:first-child span{display:inline-block;background:var(--ball);border-ra
 .pick[aria-pressed=true]{border-color:var(--court);background:color-mix(in srgb,var(--court) 12%,var(--bg))}
 .pick[aria-pressed=true]::before{background:var(--court) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 10l4 4 8-8' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E") center/14px no-repeat;border-color:var(--court)}
 .pick span{overflow-wrap:anywhere}
-.fbm{display:flex;align-items:center;gap:6px;padding:4px 0 4px 10px;border:1px solid var(--line);border-radius:12px;margin-top:6px}
-.fbm span{flex:1;overflow-wrap:anywhere}
 #members{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
 .mem{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
 .mm{display:flex;align-items:center;gap:2px;padding:2px 2px 2px 10px;border:1px solid var(--line);border-radius:12px}
@@ -226,7 +224,6 @@ details.card[open] .sum{margin-bottom:6px}
   </section>
 
   <section id="v-thiet-lap" hidden>
-    <div class="card" id="fbCard" hidden></div>
     <div class="card">
       <h2>Buổi chơi</h2>
       <select id="sessSel" aria-label="Chọn buổi chơi"></select>
@@ -300,50 +297,6 @@ const st={db:null,local:false,can:true,roster:[],sessions:[],sel:ls.get('pbrr-se
   pick:new Set(),courts:2,loaded:false,pctCfg:{},newTotal:null,edit:{sid:null,total:0}};
 
 /* ---------- Kho dữ liệu trên máy (khi không có dữ liệu chung) ---------- */
-/* ---------- Firebase (khi mở từ trang web riêng, ví dụ GitHub Pages) ----------
-   Dán cấu hình "firebaseConfig" của dự án Firebase vào đây. Để null thì app chỉ lưu trên máy. */
-const FB_CONFIG=null;
-const FB_SDK='https://www.gstatic.com/firebasejs/13.4.0/';
-async function firebaseDB(){
-  const [A,F,U]=await Promise.all(['firebase-app','firebase-firestore','firebase-auth'].map(n=>import(FB_SDK+n+'.js')));
-  const app=A.initializeApp(FB_CONFIG);
-  const fs=F.initializeFirestore(app,{ignoreUndefinedProperties:true});
-  const auth=U.getAuth(app);
-  const wrap=d=>({id:d.id,exists:d.exists(),data:()=>d.data(),metadata:d.metadata});
-  const docRef=p=>{const r=F.doc(fs,p);return {path:p,id:r.id,
-    get:async()=>wrap(await F.getDoc(r)),
-    set:v=>F.setDoc(r,v),update:v=>F.updateDoc(r,v),delete:()=>F.deleteDoc(r),
-    onSnapshot:(next,err)=>F.onSnapshot(r,d=>next(wrap(d)),err),
-    collection:c=>coll(p+'/'+c)}};
-  const coll=(cp,cs=[])=>({path:cp,doc:id=>docRef(cp+'/'+(id||uid())),
-    orderBy:(f,d='asc')=>coll(cp,[...cs,F.orderBy(f,d)]),limit:n=>coll(cp,[...cs,F.limit(n)]),
-    _q:()=>F.query(F.collection(fs,cp),...cs),
-    async get(){const q=await F.getDocs(this._q());return {docs:q.docs.map(wrap),metadata:q.metadata}},
-    onSnapshot(next,err){return F.onSnapshot(this._q(),q=>next({docs:q.docs.map(wrap),metadata:q.metadata}),err)}});
-  const db={doc:docRef,collection:p=>coll(p)};
-  // Đăng nhập Google cho người điều hành
-  const fb={auth,user:null,owner:false,admins:[],
-    async signIn(){const pv=new U.GoogleAuthProvider();pv.setCustomParameters({prompt:'select_account'});
-      try{await U.signInWithPopup(auth,pv)}catch(e){if(e&&/popup/.test(e.code||''))await U.signInWithRedirect(auth,pv);else throw e}},
-    signOut:()=>U.signOut(auth),
-    async setAdmins(list){await F.setDoc(F.doc(fs,'meta/admins'),{owner:fb.ownerEmail,emails:list});fb.admins=list}};
-  U.getRedirectResult(auth).catch(()=>{});
-  U.onAuthStateChanged(auth,async u=>{
-    fb.user=u;fb.owner=false;fb.admins=[];fb.ownerEmail='';let can=false;
-    if(u&&u.email){
-      const me=u.email.toLowerCase(),ref=F.doc(fs,'meta/admins');
-      try{
-        const d=await F.getDoc(ref);
-        if(d.exists()){const v=d.data()||{};fb.ownerEmail=String(v.owner||'').toLowerCase();fb.admins=(Array.isArray(v.emails)?v.emails:[]).map(x=>String(x).toLowerCase());
-          fb.owner=fb.ownerEmail===me;can=fb.owner||fb.admins.includes(me)}
-        else{try{await F.setDoc(ref,{owner:me,emails:[me]});fb.ownerEmail=me;fb.admins=[me];fb.owner=true;can=true}catch{}}
-      }catch{}
-    }
-    st.can=can;st.fb=fb;renderAll();
-  });
-  return {db,fb};
-}
-
 function localDB(){
   const K='pbrr-local-v1';let data={};
   try{data=JSON.parse(ls.get(K)||'{}')||{}}catch{data={}}
@@ -373,7 +326,7 @@ async function write(fn){
   if(!st.can)return false;
   try{await fn();return true}
   catch(e){
-    if(e&&(e.code==='invalid_argument'||e.code==='permission-denied')&&!st.local){st.can=false;renderAll();toast('Anh/chị đang ở chế độ chỉ xem nên không lưu được.')}
+    if(e&&e.code==='invalid_argument'&&!st.local){st.can=false;renderAll();toast('Anh/chị đang ở chế độ chỉ xem nên không lưu được.')}
     else if(e&&e.code==='quota_exceeded')toast('Kho dữ liệu đã đầy. Hãy xoá bớt các buổi cũ.');
     else toast('Chưa lưu được, thử lại sau ít phút.');
     return false;
@@ -553,7 +506,7 @@ function renderSetup(){
   document.querySelectorAll('#courtSeg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.c===st.courts));
   $('#memCount').textContent=st.roster.length?st.roster.length+' người':'';
   $('#members').innerHTML=st.roster.length?st.roster.map(p=>'<div class="mm"><span class="name">'+esc(p.name)+'</span><button class="ic" data-ren="'+esc(p.id)+'" aria-label="Đổi tên '+esc(p.name)+'">✎</button><button class="ic danger" data-del="'+esc(p.id)+'" aria-label="Xoá '+esc(p.name)+'">✕</button></div>').join(''):'<p class="note">Thành viên thêm ở phần “Tạo buổi mới” sẽ được lưu ở đây cho các buổi sau.</p>';
-  $('#aboutMode').textContent=st.local?'Đang lưu trên máy này: người khác chưa xem được.':'Dữ liệu dùng chung: ai mở đường link này đều thấy lịch và tỉ số cập nhật trực tiếp.';
+  $('#aboutMode').textContent=st.local?'Đang lưu trên máy này: người khác chưa xem được. Hãy mở trang từ đường link Claude để dùng dữ liệu chung.':'Dữ liệu dùng chung: ai mở đường link này đều thấy lịch và tỉ số cập nhật trực tiếp.';
 }
 function renderHead(){
   const s=cur();
@@ -562,23 +515,7 @@ function renderHead(){
   if(st.local){m.textContent='Trên máy này';m.className='chip'}
   else if(st.db){m.textContent=st.can?'Trực tiếp · Điều hành':'Trực tiếp · Chỉ xem';m.className='chip live'}
 }
-function renderFb(){
-  const el=$('#fbCard'),fb=st.fb;el.hidden=!fb;if(!fb)return;
-  const u=fb.user,me=u&&u.email?u.email.toLowerCase():'';
-  let h='<h2>Người điều hành</h2>';
-  if(!u)h+='<p class="note">Ai mở link này cũng xem được trực tiếp. Người nhập điểm và điều hành đăng nhập bằng tài khoản Google đã được chủ CLB cấp quyền.</p><button class="btn pri" data-fb="in" style="width:100%">Đăng nhập bằng Google</button>';
-  else if(!st.can)h+='<p>Đang đăng nhập: <b>'+esc(me)+'</b></p><p class="err">Tài khoản này chưa có quyền điều hành. Nhờ chủ CLB thêm email này vào danh sách.</p><button class="btn" data-fb="out">Đăng xuất</button>';
-  else{
-    h+='<p>Đang điều hành bằng <b>'+esc(me)+'</b>'+(fb.owner?' · chủ CLB':'')+'</p>';
-    if(fb.owner){
-      h+='<h3>Người được nhập điểm</h3>'+fb.admins.map(e=>'<div class="fbm"><span>'+esc(e)+(e===me?' (anh/chị)':'')+'</span>'+(e===me?'':'<button class="btn ghost danger" data-fbdel="'+esc(e)+'">Bỏ quyền</button>')+'</div>').join('')+
-        '<div class="row" style="margin-top:10px"><input type="text" id="fbNew" class="grow" inputmode="email" autocomplete="off" placeholder="Email Google của người điều hành"><button class="btn" data-fb="add">Thêm</button></div><p class="err" id="fbErr"></p>';
-    }
-    h+='<button class="btn" data-fb="out">Đăng xuất</button>';
-  }
-  el.innerHTML=h;
-}
-function renderAll(){renderFb();renderHead();renderRounds();renderTable();renderMoney();renderSetup();renderHistory()}
+function renderAll(){renderHead();renderRounds();renderTable();renderMoney();renderSetup();renderHistory()}
 
 /* ---------- Chia tiền ---------- */
 const short=n=>n>=1e6?(Math.round(n/1e5)/10).toLocaleString('vi-VN')+'tr':n>=1e3?Math.round(n/1e3).toLocaleString('vi-VN')+'k':Math.round(n)+'đ';
@@ -1008,22 +945,6 @@ $('#members').addEventListener('click',async e=>{
   if(d){const p=st.roster.find(x=>x.id===d.dataset.del);if(!p)return;
     if(await ask('Xoá '+p.name+' khỏi danh sách CLB? Kết quả các buổi cũ vẫn giữ.','Xoá')){st.pick.delete(p.id);await saveRoster(st.roster.filter(x=>x.id!==p.id))}}
 });
-$('#fbCard').addEventListener('click',async e=>{
-  const fb=st.fb;if(!fb)return;const b=e.target.closest('[data-fb],[data-fbdel]');if(!b)return;
-  const err=m=>{const x=$('#fbErr');if(x)x.textContent=m;else toast(m)};
-  try{
-    if(b.dataset.fb==='in')await fb.signIn();
-    else if(b.dataset.fb==='out')await fb.signOut();
-    else if(b.dataset.fb==='add'){const v=$('#fbNew').value.trim().toLowerCase();
-      if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)){err('Email chưa đúng.');return}
-      if(fb.admins.includes(v)){err('Email này đã có quyền.');return}
-      await fb.setAdmins([...fb.admins,v]);renderFb()}
-    else if(b.dataset.fbdel){const v=b.dataset.fbdel;if(await ask('Bỏ quyền điều hành của '+v+'?','Bỏ quyền')){await fb.setAdmins(fb.admins.filter(x=>x!==v));renderFb()}}
-  }catch(x){const c=x&&x.code||'';
-    if(c==='auth/unauthorized-domain')err('Trang này chưa được thêm vào Authorized domains trong Firebase.');
-    else if(c==='auth/popup-closed-by-user'||c==='auth/cancelled-popup-request')return;
-    else err('Chưa thực hiện được ('+(c||'lỗi mạng')+').')}
-});
 $('#createSess').addEventListener('click',async()=>{
   const ps=st.roster.filter(p=>st.pick.has(p.id));
   if(ps.length<4){$('#newErr').textContent='Cần chọn ít nhất 4 người.';return}
@@ -1141,9 +1062,7 @@ function start(db,local){
 $('#newName').placeholder='Buổi '+today();
 route();renderAll();
 (async()=>{
-  if(!window.claude||typeof window.claude.use!=='function'){
-    if(FB_CONFIG){try{const {db,fb}=await firebaseDB();st.fb=fb;st.can=false;start(db,false);return}catch(e){console.error(e);toast('Chưa kết nối được Firebase, đang lưu tạm trên máy này.')}}
-    start(localDB(),true);return}
+  if(!window.claude||typeof window.claude.use!=='function'){start(localDB(),true);return}
   let db=null,user=null;
   try{[db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user').catch(()=>null)])}catch{db=null}
   if(!db){start(localDB(),true);return}
