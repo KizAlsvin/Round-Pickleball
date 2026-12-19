@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Round robin Pickleball</title>
-<meta name="claude:search" content="Ứng dụng xếp lịch round robin xoay vòng đồng đội cho câu lạc bộ pickleball đánh đôi. Người điều hành chọn người có mặt và số sân, app tự ghép cặp mới mỗi lượt, chia đều lượt nghỉ, nhập tỉ số 11 điểm, tự tính bảng xếp hạng cá nhân và chia tiền sân, nước, banh theo thứ hạng. Mọi người mở link cùng theo dõi kết quả trực tiếp. Giao diện sân xanh dương, bóng vàng, dùng tốt trên điện thoại.">
+<meta name="claude:search" content="Ứng dụng xếp lịch round robin xoay vòng đồng đội cho câu lạc bộ pickleball, đánh đôi hoặc đánh đơn. Người điều hành chọn người có mặt và số sân, app tự ghép cặp hoặc đối thủ mới mỗi lượt, chia đều lượt nghỉ, nhập tỉ số 11 điểm, tự tính bảng xếp hạng cá nhân và chia tiền sân, nước, banh theo thứ hạng. Mọi người mở link cùng theo dõi kết quả trực tiếp. Giao diện sân xanh dương, bóng vàng, dùng tốt trên điện thoại.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -248,6 +248,8 @@ details.card[open] .sum{margin-bottom:6px}
       <h2>Tạo buổi mới</h2>
       <label class="note" for="newName">Tên buổi</label>
       <input type="text" id="newName" autocomplete="off">
+      <h3>Kiểu đánh</h3>
+      <div class="seg" id="typeSeg"><button data-t="0">Đánh đôi</button><button data-t="1">Đánh đơn</button></div>
       <h3>Số sân</h3>
       <div class="seg" id="courtSeg"><button data-c="1">1 sân</button><button data-c="2">2 sân</button><button data-c="3">3 sân</button></div>
       <h3>Ai có mặt hôm nay? <span class="note" id="pickCount"></span></h3>
@@ -293,7 +295,7 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math
 const today=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear()};
 const ls={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 
-const st={db:null,local:false,can:true,roster:[],sessions:[],sel:ls.get('pbrr-sel'),scores:{},unsubScores:null,
+const st={singles:false,db:null,local:false,can:true,roster:[],sessions:[],sel:ls.get('pbrr-sel'),scores:{},unsubScores:null,
   pick:new Set(),courts:2,loaded:false,pctCfg:{},newTotal:null,edit:{sid:null,total:0}};
 
 /* ---------- Kho dữ liệu trên máy (khi không có dữ liệu chung) ---------- */
@@ -335,6 +337,8 @@ async function write(fn){
 function toast(msg){$('#banner').innerHTML='<div class="banner">'+esc(msg)+'</div>';setTimeout(()=>{$('#banner').innerHTML=''},5000)}
 
 /* ---------- Xếp lượt ---------- */
+// Số người mỗi sân: đánh đôi 4, đánh đơn 2
+const PC=x=>x&&x.singles?2:4;
 function hist(s){
   const H={played:{},sat:{},lastSat:{},part:{},opp:{}};
   const inc=(o,k)=>o[k]=(o[k]||0)+1;
@@ -342,7 +346,7 @@ function hist(s){
     r.sit.forEach(x=>{inc(H.sat,x);H.lastSat[x]=ri});
     r.matches.forEach(m=>{
       [...m.a,...m.b].forEach(x=>inc(H.played,x));
-      inc(H.part,key(m.a[0],m.a[1]));inc(H.part,key(m.b[0],m.b[1]));
+      if(m.a.length>1){inc(H.part,key(m.a[0],m.a[1]));inc(H.part,key(m.b[0],m.b[1]))}
       m.a.forEach(x=>m.b.forEach(y=>inc(H.opp,key(x,y))));
     });
   });
@@ -350,13 +354,21 @@ function hist(s){
 }
 function makeRound(s,want){
   const act=s.players.filter(p=>p.active).map(p=>p.id);
-  const k=Math.min(want||s.courts,s.courts,Math.floor(act.length/4));
+  const pc=PC(s),k=Math.min(want||s.courts,s.courts,Math.floor(act.length/pc));
   if(!k)return null;
   const H=hist(s),r={};act.forEach(x=>r[x]=Math.random());
   const g=(o,x,d=0)=>o[x]??d;
   // Ưu tiên ra sân: nghỉ nhiều hơn, vừa nghỉ lượt trước, đánh ít hơn
   const ord=[...act].sort((x,y)=>(g(H.sat,y)-g(H.sat,x))||(g(H.lastSat,y,-1)-g(H.lastSat,x,-1))||(g(H.played,x)-g(H.played,y))||(r[x]-r[y]));
-  const play=ord.slice(0,4*k),sit=ord.slice(4*k);
+  const play=ord.slice(0,pc*k),sit=ord.slice(pc*k);
+  if(pc===2){
+    // Đánh đơn: tránh gặp lại cùng đối thủ
+    let best=null,bp=Infinity;
+    for(let it=0;it<2000;it++){const sh=shuffle(play);let tot=0;const ms=[];
+      for(let i=0;i<k;i++){const a=sh[2*i],b=sh[2*i+1],o=g(H.opp,key(a,b));tot+=100*(o*o+o)+Math.random();ms.push({a:[a],b:[b]})}
+      if(tot<bp){bp=tot;best=ms}}
+    return {id:uid(),matches:best.map((m,i)=>({c:i+1,a:m.a,b:m.b})),sit};
+  }
   const pen=(a,b)=>{const pa=g(H.part,key(a[0],a[1])),pb=g(H.part,key(b[0],b[1]));
     let p=100*(pa*pa+pa+pb*pb+pb);a.forEach(x=>b.forEach(y=>{const o=g(H.opp,key(x,y));p+=6*o*o}));return p};
   let best=null,bp=Infinity;
@@ -386,12 +398,14 @@ function plan(s,keep,total){
 const hasScore=r=>r.matches.some((m,mi)=>st.scores[r.id+'_'+mi]);
 // Các lượt phải giữ: tới lượt cuối cùng đã có tỉ số
 function keptRounds(s){const R=s.rounds||[];let i=-1;R.forEach((r,j)=>{if(hasScore(r))i=j});return R.slice(0,i+1)}
-function hintText(n,m,courts,fixed){
-  if(n<4)return 'Cần ít nhất 4 người.';
+function hintText(n,m,courts,fixed,pc=4){
+  if(n<pc)return 'Cần ít nhất '+pc+' người.';
   if(m<1)return 'Chọn ít nhất 1 trận.';
-  const slots=4*m,b=Math.floor(slots/n),x=slots%n,rounds=Math.ceil(m/Math.min(courts,Math.floor(n/4)));
-  return '<b>'+m+' trận</b> chia thành khoảng <b>'+rounds+' lượt</b>. '+(x?(n-x)+' người đánh <b>'+b+' trận</b>, '+x+' người đánh <b>'+(b+1)+' trận</b>.':'Mỗi người đánh <b>'+b+' trận</b>.')+(fixed||m===n?'':' Gợi ý: '+n+' trận để mỗi người đánh 4 trận.');
+  const slots=pc*m,b=Math.floor(slots/n),x=slots%n,rounds=Math.ceil(m/Math.min(courts,Math.floor(n/pc))),sug=defTotal(n,pc);
+  return '<b>'+m+' trận</b> chia thành khoảng <b>'+rounds+' lượt</b>. '+(x?(n-x)+' người đánh <b>'+b+' trận</b>, '+x+' người đánh <b>'+(b+1)+' trận</b>.':'Mỗi người đánh <b>'+b+' trận</b>.')+(fixed||m===sug?'':' Gợi ý: '+sug+' trận để mỗi người đánh 4 trận.');
 }
+// Mặc định mỗi người đánh 4 trận
+const defTotal=(n,pc=4)=>Math.max(1,Math.round(4*n/pc));
 function playCount(s){const c={};(s.rounds||[]).forEach(r=>r.matches.forEach(m=>[...m.a,...m.b].forEach(x=>c[x]=(c[x]||0)+1)));return c}
 
 /* ---------- Tính bảng xếp hạng ---------- */
@@ -450,7 +464,7 @@ function renderRounds(){
     return;
   }
   const R=s.rounds||[];
-  if(!R.length){el.innerHTML='<div class="empty"><h2>Chưa có lượt nào</h2><p class="note">'+(s.players.filter(p=>p.active).length<4?'Cần ít nhất 4 người đang chơi.':'Vào Thiết lập để xếp lịch.')+'</p></div>';return}
+  if(!R.length){el.innerHTML='<div class="empty"><h2>Chưa có lượt nào</h2><p class="note">'+(s.players.filter(p=>p.active).length<PC(s)?'Cần ít nhất '+PC(s)+' người đang chơi.':'Vào Thiết lập để xếp lịch.')+'</p></div>';return}
   const total=countM(R),done=R.reduce((n,r)=>n+r.matches.filter((m,mi)=>st.scores[r.id+'_'+mi]).length,0);
   const pc=playCount(s),groups={};
   s.players.filter(p=>pc[p.id]||p.active).forEach(p=>{const n=pc[p.id]||0;(groups[n]=groups[n]||[]).push(p.name)});
@@ -488,20 +502,21 @@ function renderTable(){
 function renderSetup(){
   const s=cur();
   $('#sessSel').innerHTML=st.sessions.length?st.sessions.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===st.sel?' selected':'')+'>'+esc(x.name)+'</option>').join(''):'<option>Chưa có buổi nào</option>';
-  $('#sessInfo').textContent=s?(s.players.length+' người · '+s.courts+' sân · '+countM(s.rounds)+' trận · '+(s.rounds||[]).length+' lượt'+(s.ended?' · đã kết thúc':'')):'';
+  $('#sessInfo').textContent=s?((s.singles?'Đánh đơn · ':'Đánh đôi · ')+s.players.length+' người · '+s.courts+' sân · '+countM(s.rounds)+' trận · '+(s.rounds||[]).length+' lượt'+(s.ended?' · đã kết thúc':'')):'';
   document.querySelectorAll('.org').forEach(e=>e.hidden=!st.can);
   $('#curPlayersCard').hidden=!(st.can&&s);
   if(s)$('#curPlayers').innerHTML=s.players.map(p=>'<button class="pick" data-tog="'+esc(p.id)+'" aria-pressed="'+!!p.active+'"><span>'+esc(p.name)+'</span></button>').join('');
   $('#picks').innerHTML=st.roster.length?st.roster.map(p=>'<button class="pick" data-pick="'+esc(p.id)+'" aria-pressed="'+st.pick.has(p.id)+'"><span>'+esc(p.name)+'</span></button>').join(''):'<p class="note">Chưa có thành viên. Gõ tên bên dưới để thêm.</p>';
   $('#pickCount').textContent='('+st.pick.size+' người)';
-  const nt=st.newTotal??Math.max(1,st.pick.size);
-  $('#newTotal').textContent=nt;$('#newMax').textContent=st.pick.size>=4?maxOf(st.pick.size,nt):'–';$('#newHint').innerHTML=hintText(st.pick.size,nt,st.courts,st.newTotal!=null);
+  const nt=st.newTotal??defTotal(st.pick.size,PC(st));
+  $('#newTotal').textContent=nt;$('#newMax').textContent=st.pick.size>=PC(st)?maxOf(st.pick.size,nt,PC(st)):'–';$('#newHint').innerHTML=hintText(st.pick.size,nt,st.courts,st.newTotal!=null,PC(st));
+  document.querySelectorAll('#typeSeg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.t===+st.singles));
   if(s){
     if(st.edit.sid!==s.id)st.edit={sid:s.id,total:s.total};
     const na=s.players.filter(p=>p.active).length;
-    $('#curTotal').textContent=st.edit.total;$('#curMax').textContent=na>=4?maxOf(na,st.edit.total):'–';
+    $('#curTotal').textContent=st.edit.total;$('#curMax').textContent=na>=PC(s)?maxOf(na,st.edit.total,PC(s)):'–';
     const kept=keptRounds(s),kd=countM(kept);
-    $('#curHint').innerHTML=(kept.length?'Giữ '+kept.length+' lượt đã có tỉ số ('+kd+' trận). Xếp lại '+Math.max(0,st.edit.total-kd)+' trận còn lại cho '+na+' người đang chơi.':hintText(na,st.edit.total,s.courts,true));
+    $('#curHint').innerHTML=(kept.length?'Giữ '+kept.length+' lượt đã có tỉ số ('+kd+' trận). Xếp lại '+Math.max(0,st.edit.total-kd)+' trận còn lại cho '+na+' người đang chơi.':hintText(na,st.edit.total,s.courts,true,PC(s)));
   }
   document.querySelectorAll('#courtSeg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.c===st.courts));
   $('#memCount').textContent=st.roster.length?st.roster.length+' người':'';
@@ -510,7 +525,7 @@ function renderSetup(){
 }
 function renderHead(){
   const s=cur();
-  $('#sessLine').textContent=s?s.name+' · '+s.players.filter(p=>p.active).length+' người · '+s.courts+' sân':(st.loaded?'Chưa có buổi chơi':'Đang tải…');
+  $('#sessLine').textContent=s?s.name+(s.singles?' · đánh đơn':'')+' · '+s.players.filter(p=>p.active).length+' người · '+s.courts+' sân':(st.loaded?'Chưa có buổi chơi':'Đang tải…');
   const m=$('#mode');
   if(st.local){m.textContent='Trên máy này';m.className='chip'}
   else if(st.db){m.textContent=st.can?'Trực tiếp · Điều hành':'Trực tiếp · Chỉ xem';m.className='chip live'}
@@ -879,7 +894,7 @@ $('#nextRound').addEventListener('click',async()=>{
   const s=cur();if(!s)return;
   const R=s.rounds||[];
   const nr=makeRound(s);
-  if(!nr){toast('Cần ít nhất 4 người đang chơi để thêm lượt.');return}
+  if(!nr){toast('Cần ít nhất '+PC(s)+' người đang chơi để thêm lượt.');return}
   if(!await ask('Thêm lượt '+(R.length+1)+' ('+nr.matches.length+' trận) vào cuối lịch?','Thêm'))return;
   $('#nextRound').disabled=true;
   const rounds=[...R,nr];
@@ -888,7 +903,7 @@ $('#nextRound').addEventListener('click',async()=>{
 });
 $('#regen').addEventListener('click',async()=>{
   const s=cur();if(!s)return;
-  if(s.players.filter(p=>p.active).length<4){toast('Cần ít nhất 4 người đang chơi.');return}
+  if(s.players.filter(p=>p.active).length<PC(s)){toast('Cần ít nhất '+PC(s)+' người đang chơi.');return}
   const kept=keptRounds(s);
   if(!await ask('Xếp lại các lượt chưa có tỉ số? Lịch phía sau sẽ thay đổi.','Xếp lại'))return;
   const rounds=plan(s,kept,Math.max(st.edit.total,countM(kept)));
@@ -896,15 +911,15 @@ $('#regen').addEventListener('click',async()=>{
   if(await write(()=>st.db.doc('sessions/'+s.id).update({rounds,total:countM(rounds)}))){st.edit.sid=null;st.scrolled=false;location.hash='#luot'}
   $('#regen').disabled=false;
 });
-const maxOf=(n,m)=>Math.ceil(4*m/n);
-const totalFor=(n,k)=>Math.max(1,Math.floor(n*k/4));
+const maxOf=(n,m,pc=4)=>Math.ceil(pc*m/n);
+const totalFor=(n,k,pc=4)=>Math.max(1,Math.floor(n*k/pc));
 function stepper(sel,get,set){$(sel).addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;
   set(Math.max(1,Math.min(60,get()+(b.dataset.s==='+'?1:-1))));renderSetup()})}
-stepper('#newStep',()=>st.newTotal??Math.max(1,st.pick.size),v=>st.newTotal=v);
+stepper('#newStep',()=>st.newTotal??defTotal(st.pick.size,PC(st)),v=>st.newTotal=v);
 stepper('#curStep',()=>st.edit.total,v=>st.edit.total=v);
 const nNew=()=>st.pick.size,nCur=()=>{const s=cur();return s?s.players.filter(p=>p.active).length:0};
-stepper('#newMaxStep',()=>nNew()>=4?maxOf(nNew(),st.newTotal??Math.max(1,nNew())):1,k=>{if(nNew()>=4)st.newTotal=totalFor(nNew(),k)});
-stepper('#curMaxStep',()=>nCur()>=4?maxOf(nCur(),st.edit.total):1,k=>{if(nCur()>=4)st.edit.total=totalFor(nCur(),k)});
+stepper('#newMaxStep',()=>nNew()>=PC(st)?maxOf(nNew(),st.newTotal??defTotal(nNew(),PC(st)),PC(st)):1,k=>{if(nNew()>=PC(st))st.newTotal=totalFor(nNew(),k,PC(st))});
+stepper('#curMaxStep',()=>nCur()>=PC(cur())?maxOf(nCur(),st.edit.total,PC(cur())):1,k=>{if(nCur()>=PC(cur()))st.edit.total=totalFor(nCur(),k,PC(cur()))});
 $('#endSess').addEventListener('click',async()=>{
   const s=cur();if(!s)return;
   const left=(s.rounds||[]).reduce((n,r)=>n+r.matches.filter((m,mi)=>!st.scores[r.id+'_'+mi]).length,0);
@@ -915,7 +930,7 @@ $('#endSess').addEventListener('click',async()=>{
 });
 $('#newSess').addEventListener('click',()=>newFrom(cur()));
 function newFrom(s){
-  if(s){const ids=new Set(st.roster.map(p=>p.id));st.pick=new Set(s.players.filter(p=>p.active&&ids.has(p.id)).map(p=>p.id));st.courts=s.courts}
+  if(s){const ids=new Set(st.roster.map(p=>p.id));st.pick=new Set(s.players.filter(p=>p.active&&ids.has(p.id)).map(p=>p.id));st.courts=s.courts;st.singles=!!s.singles}
   st.newTotal=null;location.hash='#thiet-lap';route();renderSetup();
   setTimeout(()=>{$('#createCard').scrollIntoView({block:'start'});$('#createCard').animate?.([{outline:'3px solid var(--ball)'},{outline:'3px solid transparent'}],{duration:1600})},80);
 }
@@ -923,6 +938,7 @@ $('#copyRound').addEventListener('click',()=>{const t=scheduleText();if(t)copy(t
 $('#makeImg').addEventListener('click',showImage);
 $('#copyTable').addEventListener('click',()=>{const t=tableText();if(t)copy(t)});
 $('#sessSel').addEventListener('change',e=>selectSession(e.target.value));
+$('#typeSeg').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){st.singles=b.dataset.t==='1';st.newTotal=null;renderSetup()}});
 $('#courtSeg').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){st.courts=+b.dataset.c;renderSetup()}});
 $('#picks').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(!b)return;const id=b.dataset.pick;st.pick.has(id)?st.pick.delete(id):st.pick.add(id);renderSetup()});
 $('#pickAll').addEventListener('click',()=>{st.roster.forEach(p=>st.pick.add(p.id));renderSetup()});
@@ -947,11 +963,11 @@ $('#members').addEventListener('click',async e=>{
 });
 $('#createSess').addEventListener('click',async()=>{
   const ps=st.roster.filter(p=>st.pick.has(p.id));
-  if(ps.length<4){$('#newErr').textContent='Cần chọn ít nhất 4 người.';return}
+  if(ps.length<PC(st)){$('#newErr').textContent='Cần chọn ít nhất '+PC(st)+' người.';return}
   $('#newErr').textContent='';
-  const s={id:uid(),name:$('#newName').value.trim().slice(0,60)||'Buổi '+today(),createdAt:Date.now(),courts:st.courts,target:11,
+  const s={id:uid(),name:$('#newName').value.trim().slice(0,60)||'Buổi '+today(),createdAt:Date.now(),courts:st.courts,target:11,singles:st.singles,
     players:ps.map(p=>({id:p.id,name:p.name,active:true})),rounds:[]};
-  const total=st.newTotal??ps.length;
+  const total=st.newTotal??defTotal(ps.length,PC(st));
   s.pct={n:ps.length,v:defPct(ps.length)};s.rank=(st.sessions[0]||{}).rank||'win';
   s.rounds=plan(s,[],total);s.total=countM(s.rounds);
   $('#createSess').disabled=true;
@@ -1046,7 +1062,7 @@ function start(db,local){
     st.roster=(v&&Array.isArray(v.players)?v.players:[]).filter(p=>p&&p.id&&p.name).map(p=>({id:String(p.id),name:String(p.name)}));
     renderSetup()},()=>{});
   db.collection('sessions').orderBy('createdAt','desc').limit(300).onSnapshot(q=>{
-    st.sessions=q.docs.map(d=>{const v=d.data()||{};return {id:d.id,name:String(v.name||'Buổi chơi'),createdAt:v.createdAt||0,courts:+v.courts||1,target:+v.target||11,
+    st.sessions=q.docs.map(d=>{const v=d.data()||{};return {id:d.id,name:String(v.name||'Buổi chơi'),createdAt:v.createdAt||0,courts:+v.courts||1,target:+v.target||11,singles:!!v.singles,
       players:Array.isArray(v.players)?v.players.map(p=>({id:String(p.id),name:String(p.name),active:!!p.active})):[],
       ended:!!v.ended,endedAt:+v.endedAt||0,rank:RANK[v.rank]?v.rank:'win',
       paid:v.paid&&typeof v.paid==='object'?Object.fromEntries(Object.entries(v.paid).map(([k,x])=>[String(k),!!x])):{},
