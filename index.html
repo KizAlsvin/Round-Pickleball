@@ -129,6 +129,8 @@ textarea{width:100%;min-height:200px;border-radius:12px;border:1px solid var(--l
 .step button{width:52px;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-size:22px;font-weight:800}
 .step output{min-width:64px;text-align:center;font-size:30px;font-weight:800}
 .hint{background:var(--bg);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:15px}
+.eq{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.eq .btn{min-height:40px;padding:6px 12px;font-size:14px;border-color:var(--court);color:light-dark(var(--court),#9cc3ff)}
 .hint b{color:light-dark(var(--court),#9cc3ff)}
 .steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .steps h3{font-size:15px;margin:16px 0 8px}
@@ -439,7 +441,13 @@ function hintText(n,m,courts,fixed,pc=4){
   if(n<pc)return 'Cần ít nhất '+pc+' người.';
   if(m<1)return 'Chọn ít nhất 1 trận.';
   const slots=pc*m,b=Math.floor(slots/n),x=slots%n,rounds=Math.ceil(m/Math.min(courts,Math.floor(n/pc))),sug=defTotal(n,pc);
-  return '<b>'+m+' trận</b> chia thành khoảng <b>'+rounds+' lượt</b>. '+(x?(n-x)+' người đánh <b>'+b+' trận</b>, '+x+' người đánh <b>'+(b+1)+' trận</b>.':'Mỗi người đánh <b>'+b+' trận</b>.')+(fixed||m===sug?'':' Gợi ý: '+sug+' trận để mỗi người đánh 4 trận.');
+  let h='<b>'+m+' trận</b> chia thành khoảng <b>'+rounds+' lượt</b>. '+(x?(n-x)+' người đánh <b>'+b+' trận</b>, '+x+' người đánh <b>'+(b+1)+' trận</b>.':'Mỗi người đánh <b>'+b+' trận</b>.');
+  if(x){
+    // Số trận để ai cũng đánh bằng nhau phải là bội của step
+    const gcd=(a,c)=>c?gcd(c,a%c):a,step=n/gcd(n,pc),lo=Math.floor(m/step)*step,opts=[lo,lo+step].filter(v=>v>0&&v<=60);
+    h+='<div class="eq">Muốn ai cũng đánh bằng nhau thì chọn:'+opts.map(v=>'<button class="btn" data-tot="'+v+'">'+v+' trận · mỗi người '+(pc*v/n)+'</button>').join('')+'</div>';
+  }else if(!fixed&&m!==sug)h+=' Gợi ý: '+sug+' trận để mỗi người đánh 4 trận.';
+  return h;
 }
 // Mặc định mỗi người đánh 4 trận
 const defTotal=(n,pc=4)=>Math.max(1,Math.round(4*n/pc));
@@ -1018,6 +1026,8 @@ $('#copyRound').addEventListener('click',()=>{const t=scheduleText();if(t)copy(t
 $('#makeImg').addEventListener('click',showImage);
 $('#copyTable').addEventListener('click',()=>{const t=tableText();if(t)copy(t)});
 $('#sessSel').addEventListener('change',e=>selectSession(e.target.value));
+$('#newHint').addEventListener('click',e=>{const b=e.target.closest('[data-tot]');if(b){st.newTotal=+b.dataset.tot;renderSetup()}});
+$('#curHint').addEventListener('click',e=>{const b=e.target.closest('[data-tot]');if(b){st.edit.total=+b.dataset.tot;renderSetup()}});
 $('#typeSeg').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b){st.singles=b.dataset.t==='1';st.newTotal=null;renderSetup()}});
 $('#courtSeg').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b){st.courts=+b.dataset.c;renderSetup()}});
 $('#picks').addEventListener('click',e=>{const b=e.target.closest('[data-pick]');if(!b)return;const id=b.dataset.pick;st.pick.has(id)?st.pick.delete(id):st.pick.add(id);renderSetup()});
