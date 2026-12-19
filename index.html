@@ -352,7 +352,7 @@ function hist(s){
   });
   return H;
 }
-function makeRound(s,want){
+function makeRound(s,want,iters=4000){
   const act=s.players.filter(p=>p.active).map(p=>p.id);
   const pc=PC(s),k=Math.min(want||s.courts,s.courts,Math.floor(act.length/pc));
   if(!k)return null;
@@ -364,7 +364,7 @@ function makeRound(s,want){
   if(pc===2){
     // Đánh đơn: tránh gặp lại cùng đối thủ
     let best=null,bp=Infinity;
-    for(let it=0;it<2000;it++){const sh=shuffle(play);let tot=0;const ms=[];
+    for(let it=0;it<iters/2;it++){const sh=shuffle(play);let tot=0;const ms=[];
       for(let i=0;i<k;i++){const a=sh[2*i],b=sh[2*i+1],o=g(H.opp,key(a,b));tot+=100*(o*o+o)+Math.random();ms.push({a:[a],b:[b]})}
       if(tot<bp){bp=tot;best=ms}}
     return {id:uid(),matches:best.map((m,i)=>({c:i+1,a:m.a,b:m.b})),sit};
@@ -372,7 +372,7 @@ function makeRound(s,want){
   const pen=(a,b)=>{const pa=g(H.part,key(a[0],a[1])),pb=g(H.part,key(b[0],b[1]));
     let p=100*(pa*pa+pa+pb*pb+pb);a.forEach(x=>b.forEach(y=>{const o=g(H.opp,key(x,y));p+=6*o*o}));return p};
   let best=null,bp=Infinity;
-  for(let it=0;it<4000;it++){
+  for(let it=0;it<iters;it++){
     const sh=shuffle(play);let tot=0;const ms=[];
     for(let i=0;i<k;i++){
       const [p0,p1,p2,p3]=sh.slice(i*4,i*4+4);
@@ -387,13 +387,35 @@ function makeRound(s,want){
 
 const countM=R=>(R||[]).reduce((n,r)=>n+r.matches.length,0);
 // Xếp các lượt cho tới khi đủ tổng số trận; ai đánh ít hơn được ưu tiên ra sân
-function plan(s,keep,total){
+function planOnce(s,keep,total,iters){
   const rounds=[...keep];let rem=total-countM(keep);
   while(rem>0&&rounds.length<200){
-    const r=makeRound({...s,rounds},rem);if(!r)break;
+    const r=makeRound({...s,rounds},rem,iters);if(!r)break;
     rounds.push(r);rem-=r.matches.length;
   }
   return rounds;
+}
+// Chấm điểm cả lịch: lặp đồng đội (đánh đôi) hoặc lặp đối thủ (đánh đơn) bị phạt rất nặng
+function planScore(R){
+  const P={},O={},inc=(o,k)=>o[k]=(o[k]||0)+1;
+  R.forEach(r=>r.matches.forEach(m=>{if(m.a.length>1){inc(P,key(m.a[0],m.a[1]));inc(P,key(m.b[0],m.b[1]))}
+    m.a.forEach(x=>m.b.forEach(y=>inc(O,key(x,y))))}));
+  const single=R.some(r=>r.matches.some(m=>m.a.length===1));
+  let rep=0,o2=0;for(const k in P)rep+=Math.max(0,P[k]-1);
+  for(const k in O){if(single)rep+=Math.max(0,O[k]-1);o2+=O[k]*O[k]}
+  return {rep,v:rep*1e6+o2};
+}
+// Thử xếp cả lịch nhiều lần, giữ phương án ít lặp nhất
+function plan(s,keep,total){
+  const t0=Date.now();let best=null,bs=null;
+  for(let a=0;a<400;a++){
+    const R=planOnce(s,keep,total,a?400:4000),sc=planScore(R);
+    if(!bs||sc.v<bs.v){best=R;bs=sc}
+    // Số lần lặp ít nhất có thể khi số trận vượt quá số cặp khác nhau
+    const n=new Set(R.flatMap(r=>r.matches.flatMap(m=>[...m.a,...m.b]))).size,m=countM(R),lb=Math.max(0,(s.singles?m:2*m)-n*(n-1)/2);
+    if(Date.now()-t0>(bs.rep>lb?1000:400)&&a>=5)break;
+  }
+  return best;
 }
 const hasScore=r=>r.matches.some((m,mi)=>st.scores[r.id+'_'+mi]);
 // Các lượt phải giữ: tới lượt cuối cùng đã có tỉ số
