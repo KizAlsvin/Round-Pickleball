@@ -43,6 +43,21 @@ input[type=text],select{min-height:44px;border-radius:12px;border:1px solid var(
 .round{margin:0 0 22px}
 .rhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
 .rhead h2{margin:0}
+.rhead .edit{min-height:36px;padding:4px 12px;font-size:14px;margin-left:auto}
+.ed{display:grid;gap:10px;margin:12px 0;max-height:56vh;overflow:auto}
+.edm{border:1px solid var(--line);border-radius:14px;padding:8px 10px}
+.edm.lock{opacity:.55}
+.edm h4{margin:0 0 6px;font-size:14px;color:var(--mute)}
+.edt{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center}
+.edt .vs{font-weight:800;color:var(--mute);font-size:13px}
+.eds{display:flex;flex-wrap:wrap;gap:6px}
+.pp{min-height:44px;width:100%;border-radius:12px;border:2px solid var(--line);background:var(--card);font:inherit;font-weight:700;padding:6px 8px;overflow-wrap:anywhere}
+.eds .pp{width:auto}
+.pp[aria-pressed=true]{border-color:var(--ball);background:var(--ball);color:var(--ballink)}
+.pp:disabled{cursor:default}
+.pcol{display:grid;gap:6px}
+.warn{background:color-mix(in srgb,var(--warn) 12%,var(--bg));color:var(--ink);border-radius:12px;padding:8px 12px;font-size:14px}
+.okmsg{color:light-dark(#1c7c3a,#7ee29a);font-size:14px;font-weight:600}
 .courts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
 .court{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);background:var(--court);color:#fff;border-radius:14px;border:3px solid #fff;outline:6px solid var(--court2);margin:6px;min-height:118px;text-align:center;width:calc(100% - 12px)}
 button.court{cursor:pointer;font:inherit;padding:0}
@@ -469,7 +484,8 @@ function courtHTML(s,r,m,mi){
 }
 function roundHTML(s,r,n,now){
   const done=r.matches.filter((m,mi)=>st.scores[r.id+'_'+mi]).length;
-  return '<div class="round'+(now?' cur':'')+'"><div class="rhead"><h2>Lượt '+n+(now?'<span class="now">Đang đánh</span>':'')+'</h2><span class="note">'+done+'/'+r.matches.length+' trận có kết quả</span></div>'+
+  const ed=st.can&&!s.ended&&done<r.matches.length;
+  return '<div class="round'+(now?' cur':'')+'"><div class="rhead"><h2>Lượt '+n+(now?'<span class="now">Đang đánh</span>':'')+'</h2><span class="note">'+done+'/'+r.matches.length+' trận có kết quả</span>'+(ed?'<button class="btn edit" data-edit="'+esc(r.id)+'">Đổi người</button>':'')+'</div>'+
     '<div class="courts">'+r.matches.map((m,mi)=>courtHTML(s,r,m,mi)).join('')+'</div>'+
     (r.sit.length?'<p class="sit">Nghỉ: <b>'+r.sit.map(id=>esc(nm(s,id))).join(', ')+'</b></p>':'')+'</div>';
 }
@@ -746,6 +762,47 @@ function scoreDialog(rid,mi){
   show();dlg.onclose=null;dlg.showModal();
 }
 
+/* ---------- Đổi người bằng tay ---------- */
+function editRound(rid){
+  const s=cur();if(!s)return;const R=s.rounds||[],ri=R.findIndex(r=>r.id===rid);if(ri<0)return;
+  const r=R[ri],w={matches:r.matches.map(m=>({...m,a:[...m.a],b:[...m.b]})),sit:[...r.sit]};
+  const lock=mi=>!!st.scores[r.id+'_'+mi];
+  let sel=null;
+  // Đếm số lần chung cặp / gặp nhau ở các lượt khác
+  const P={},O={},inc=(o,k,v)=>(o[k]=o[k]||[]).push(v);
+  R.forEach((x,j)=>{if(j===ri)return;x.matches.forEach(m=>{
+    if(m.a.length>1){inc(P,key(m.a[0],m.a[1]),j+1);inc(P,key(m.b[0],m.b[1]),j+1)}
+    m.a.forEach(a=>m.b.forEach(b=>inc(O,key(a,b),j+1)))})});
+  const get=p=>{const q=p.split('.');return q[0]==='s'?w.sit[+q[1]]:w.matches[+q[1]][q[2]][+q[3]]};
+  const put=(p,v)=>{const q=p.split('.');if(q[0]==='s')w.sit[+q[1]]=v;else w.matches[+q[1]][q[2]][+q[3]]=v};
+  const chip=(p,id,dis)=>'<button class="pp" data-p="'+p+'"'+(dis?' disabled':'')+(sel===p?' aria-pressed="true"':'')+'>'+esc(nm(s,id))+'</button>';
+  const warns=()=>{const out=[];w.matches.forEach((m,mi)=>{if(lock(mi))return;
+    if(m.a.length>1)[m.a,m.b].forEach(t=>{const l=P[key(t[0],t[1])];if(l)out.push(nm(s,t[0])+' & '+nm(s,t[1])+' đã chung cặp ở lượt '+l.join(', '))});
+    else{const l=O[key(m.a[0],m.b[0])];if(l)out.push(nm(s,m.a[0])+' và '+nm(s,m.b[0])+' đã gặp nhau ở lượt '+l.join(', '))}});return out};
+  const draw=()=>{
+    const ws=warns();
+    body.innerHTML='<h2 style="margin:0">Lượt '+(ri+1)+' · đổi người</h2><p class="note" style="margin:4px 0 0">Chạm một người, rồi chạm người khác để đổi chỗ. Trận đã có tỉ số không đổi được.</p>'+
+      '<div class="ed">'+w.matches.map((m,mi)=>{const L=lock(mi);return '<div class="edm'+(L?' lock':'')+'"><h4>Sân '+m.c+(L?' · đã có tỉ số':'')+'</h4><div class="edt"><div class="pcol">'+m.a.map((id,i)=>chip('m.'+mi+'.a.'+i,id,L)).join('')+'</div><span class="vs">vs</span><div class="pcol">'+m.b.map((id,i)=>chip('m.'+mi+'.b.'+i,id,L)).join('')+'</div></div></div>'}).join('')+
+      (w.sit.length?'<div class="edm"><h4>Nghỉ</h4><div class="eds">'+w.sit.map((id,i)=>chip('s.'+i,id,false)).join('')+'</div></div>':'')+'</div>'+
+      (ws.length?'<div class="warn"><b>Lưu ý:</b><br>'+ws.map(esc).join('<br>')+'</div>':'<p class="okmsg">Không có cặp nào bị lặp.</p>')+
+      '<div class="row" style="margin-top:10px"><span class="grow"></span><button class="btn" data-x="0">Huỷ</button><button class="btn pri" data-x="1">Lưu</button></div>';
+  };
+  body.onclick=async e=>{
+    const b=e.target.closest('[data-p]');
+    if(b&&!b.disabled){const p=b.dataset.p;
+      if(!sel)sel=p;else if(sel===p)sel=null;else{const x=get(sel),y=get(p);put(sel,y);put(p,x);sel=null}
+      draw();return}
+    const x=e.target.closest('[data-x]');if(!x)return;
+    if(x.dataset.x==='0'){dlg.close();return}
+    dlg.close();
+    const same=w.matches.every((m,mi)=>m.a.join()===r.matches[mi].a.join()&&m.b.join()===r.matches[mi].b.join())&&w.sit.join()===r.sit.join();
+    if(same)return;
+    const rounds=R.map((y,j)=>j===ri?{...y,matches:w.matches,sit:w.sit}:y);
+    await write(()=>st.db.doc('sessions/'+s.id).update({rounds,total:countM(rounds)}));
+  };
+  draw();dlg.onclose=null;dlg.showModal();
+}
+
 /* ---------- Ảnh kết quả ---------- */
 async function resultImage(s){
   try{await Promise.all(['500','700','800'].map(w=>document.fonts.load(w+' 36px "Be Vietnam Pro"')))}catch{}
@@ -901,6 +958,7 @@ function tableText(){
 /* ---------- Sự kiện ---------- */
 $('#rounds').addEventListener('click',async e=>{
   const c=e.target.closest('button.court');if(c)scoreDialog(c.dataset.r,+c.dataset.m);
+  const ed=e.target.closest('[data-edit]');if(ed)editRound(ed.dataset.edit);
   if(e.target.closest('#bigNew')){
     const s=cur();
     const has=s&&(s.rounds||[]).some(hasScore);

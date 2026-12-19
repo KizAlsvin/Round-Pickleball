@@ -3,6 +3,7 @@
 Ứng dụng web (dùng trên điện thoại) xếp lịch round robin xoay vòng đồng đội cho CLB pickleball.
 
 - Đánh đôi (4–12 người, xoay vòng đồng đội) hoặc đánh đơn (từ 2 người, xoay vòng đối thủ), 1–3 sân, 11 chạm là thắng
+- Đổi người bằng tay ở các trận chưa đánh (nút "Đổi người" ở mỗi lượt), có cảnh báo khi bị lặp cặp
 - Mỗi lượt ghép đồng đội mới, hạn chế gặp lại đối thủ, chia đều lượt nghỉ
 - Chọn tổng số trận cả buổi hoặc số trận tối đa mỗi người (hai ô tự tính theo nhau), app xếp sẵn toàn bộ các lượt và chia đều số trận cho mọi người
 - Đổi người hoặc số trận giữa buổi: "Xếp lại các lượt chưa đánh", giữ nguyên lượt đã có tỉ số
