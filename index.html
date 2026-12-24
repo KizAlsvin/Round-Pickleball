@@ -373,35 +373,34 @@ function makeRound(s,want,iters=4000){
   const act=s.players.filter(p=>p.active).map(p=>p.id);
   const pc=PC(s),k=Math.min(want||s.courts,s.courts,Math.floor(act.length/pc));
   if(!k)return null;
-  const H=hist(s),r={};act.forEach(x=>r[x]=Math.random());
-  const g=(o,x,d=0)=>o[x]??d;
-  // Ưu tiên ra sân: nghỉ nhiều hơn, vừa nghỉ lượt trước, đánh ít hơn
-  const ord=[...act].sort((x,y)=>(g(H.sat,y)-g(H.sat,x))||(g(H.lastSat,y,-1)-g(H.lastSat,x,-1))||(g(H.played,x)-g(H.played,y))||(r[x]-r[y]));
-  const play=ord.slice(0,pc*k),sit=ord.slice(pc*k);
-  if(pc===2){
-    // Đánh đơn: tránh gặp lại cùng đối thủ
-    let best=null,bp=Infinity;
-    for(let it=0;it<iters/2;it++){const sh=shuffle(play);let tot=0;const ms=[];
-      for(let i=0;i<k;i++){const a=sh[2*i],b=sh[2*i+1],o=g(H.opp,key(a,b));tot+=100*(o*o+o)+Math.random();ms.push({a:[a],b:[b]})}
-      if(tot<bp){bp=tot;best=ms}}
-    return {id:uid(),matches:best.map((m,i)=>({c:i+1,a:m.a,b:m.b})),sit};
-  }
-  const pen=(a,b)=>{const pa=g(H.part,key(a[0],a[1])),pb=g(H.part,key(b[0],b[1]));
-    let p=100*(pa*pa+pa+pb*pb+pb);a.forEach(x=>b.forEach(y=>{const o=g(H.opp,key(x,y));p+=6*o*o}));return p};
+  const H=hist(s),g=(o,x,d=0)=>o[x]??d,need=pc*k,last=(s.rounds||[]).length-1;
+  // Công bằng: ai đánh ít hơn (rồi ai nghỉ nhiều hơn) chắc chắn được ra sân.
+  // Những người bằng nhau ở ranh giới được chọn linh hoạt để ghép cặp mới, tránh lặp đúng nhóm cũ.
+  const pk=x=>g(H.played,x)*1000-g(H.sat,x);
+  const ord=[...act].sort((x,y)=>pk(x)-pk(y));
+  const edge=pk(ord[need-1]);
+  const must=ord.filter(x=>pk(x)<edge),pool=ord.filter(x=>pk(x)===edge),rest=ord.filter(x=>pk(x)>edge);
+  const take=need-must.length;
+  const pairPen=pc===2
+    ?(a,b)=>{const o=g(H.opp,key(a[0],b[0]));return 100*(o*o+o)}
+    :(a,b)=>{const pa=g(H.part,key(a[0],a[1])),pb=g(H.part,key(b[0],b[1]));
+      let p=100*(pa*pa+pa+pb*pb+pb);a.forEach(x=>b.forEach(y=>{const o=g(H.opp,key(x,y));p+=6*o*o}));return p};
   let best=null,bp=Infinity;
   for(let it=0;it<iters;it++){
-    const sh=shuffle(play);let tot=0;const ms=[];
+    const ps=shuffle(pool),play=shuffle([...must,...ps.slice(0,take)]),sit=[...ps.slice(take),...rest];
+    // Hạn chế để một người nghỉ hai lượt liền
+    let tot=sit.reduce((t,x)=>t+(last>=0&&g(H.lastSat,x,-9)===last?30:0),0);const ms=[];
     for(let i=0;i<k;i++){
-      const [p0,p1,p2,p3]=sh.slice(i*4,i*4+4);
+      const q=play.slice(i*pc,i*pc+pc);
+      const opts=pc===2?[[[q[0]],[q[1]]]]:[[[q[0],q[1]],[q[2],q[3]]],[[q[0],q[2]],[q[1],q[3]]],[[q[0],q[3]],[q[1],q[2]]]];
       let bo=null,bv=Infinity;
-      for(const [a,b] of [[[p0,p1],[p2,p3]],[[p0,p2],[p1,p3]],[[p0,p3],[p1,p2]]]){const v=pen(a,b)+Math.random();if(v<bv){bv=v;bo={a,b}}}
+      for(const [a,b] of opts){const v=pairPen(a,b)+Math.random();if(v<bv){bv=v;bo={a,b}}}
       tot+=bv;ms.push(bo);
     }
-    if(tot<bp){bp=tot;best=ms}
+    if(tot<bp){bp=tot;best={ms,sit}}
   }
-  return {id:uid(),matches:best.map((m,i)=>({c:i+1,a:m.a,b:m.b})),sit};
+  return {id:uid(),matches:best.ms.map((m,i)=>({c:i+1,a:m.a,b:m.b})),sit:best.sit};
 }
-
 const countM=R=>(R||[]).reduce((n,r)=>n+r.matches.length,0);
 // Xếp các lượt cho tới khi đủ tổng số trận; ai đánh ít hơn được ưu tiên ra sân
 function planOnce(s,keep,total,iters){
